@@ -644,7 +644,7 @@ def m_slat():
                    Normal=m("Bump", Strength=.25, Distance=.002, Height=grain).outputs[0]))
 
 
-def m_acrylic(gain):
+def m_acrylic(gain, fn=lambda f: 1.0):
     """opal acrylic sign face: even, a touch dimmer on the rounded lip and seen in the wet floor"""
     m = Mat("acrylic")
     g = m("NewGeometry")
@@ -653,11 +653,13 @@ def m_acrylic(gain):
     y = m("SeparateXYZ", Vector=tc).outputs[1]
     face = m.f("MULTIPLY", m.ramp(nz, .15, 1.0, .22, 1.0), m.ramp(y, -.7, .7, .72, 1.10, False))
     glossy = m("LightPath").outputs["Is Glossy Ray"]
-    st = m.f("MULTIPLY", m.f("MULTIPLY", face, gain), m.ramp(glossy, 0, 1, 1, .22, False))
+    lamp = m("Value").outputs[0]
+    anim(lamp, gain, fn)
+    st = m.f("MULTIPLY", m.f("MULTIPLY", face, lamp), m.ramp(glossy, 0, 1, 1, .22, False))
     return m.out(m("BsdfPrincipled", Base_Color=(.55, .58, .62), Roughness=.16, Emission_Color=(.88, .945, 1.0), Emission_Strength=st))
 
 
-def m_emit(name, col, st, glossy=1.0, fn=None, sample="NONE", eye=False):
+def m_emit(name, col, st, glossy=1.0, fn=None, sample="NONE", eye=False, low=None):
     m = Mat(name)
     v = m("Value")
     v.outputs[0].default_value = st
@@ -666,6 +668,8 @@ def m_emit(name, col, st, glossy=1.0, fn=None, sample="NONE", eye=False):
     s = v.outputs[0]
     if glossy != 1:
         s = m.f("MULTIPLY", s, m.ramp(m("LightPath").outputs["Is Glossy Ray"], 0, 1, 1, glossy, False))
+    if low is not None:       # the run along the floor glows less: captions sit down there
+        s = m.f("MULTIPLY", s, m.ramp(m("SeparateXYZ", Vector=m("NewGeometry").outputs["Position"]).outputs[2], .10, .75, low, 1.0))
     if eye:
         s = m.f("MULTIPLY", s, m.f("SUBTRACT", 1.0, m("LightPath").outputs["Is Diffuse Ray"]))
     return m.out(m("Emission", Color=col, Strength=s), sample)
@@ -816,9 +820,9 @@ if LAND:
              (215, 760, 3.5, 30, 16, -10), (1370, 760, 3.2, -34, 12, 14), (-10, 330, 2.3, 38, -10, 18), (1580, 640, 2.0, -30, -16, -20)]
 else:
     FLOAT = [(120, 420, 5.8, 24, -10, -9), (165, 610, 4.6, 30, 8, 8), (590, 400, 5.9, -28, -12, 10), (640, 520, 6.6, -20, 10, -12),
-             (75, 760, 4.3, 34, -14, 12), (560, 640, 4.2, -32, 10, -9), (655, 740, 4.6, -36, -8, 14), (70, 520, 6.4, 26, 12, 14),
-             (190, 880, 3.9, 22, 18, -14), (560, 860, 3.9, -24, 18, 12), (690, 330, 5.0, -30, 14, -16), (215, 330, 7.0, 14, -6, 12),
-             (60, 1010, 3.3, 30, 16, -10), (650, 1010, 3.1, -34, 12, 14), (-10, 640, 2.0, 38, -10, 18), (735, 600, 1.9, -30, -16, -20)]
+             (80, 735, 4.6, 34, -14, 12), (560, 640, 4.2, -32, 10, -9), (655, 740, 4.6, -36, -8, 14), (70, 520, 6.4, 26, 12, 14),
+             (185, 745, 5.4, 22, 18, -14), (535, 760, 5.3, -24, 18, 12), (690, 330, 5.0, -30, 14, -16), (215, 330, 7.0, 14, -6, 12),
+             (105, 300, 7.6, 30, 16, -10), (650, 285, 7.0, -34, 12, 14), (-10, 640, 2.0, 38, -10, 18), (735, 600, 1.9, -30, -16, -20)]
 
 
 def icon_state(i, f):
@@ -845,7 +849,7 @@ def icon_state(i, f):
         @ Quaternion((0, 0, 1), math.radians(rl + .25 * s * (1 if i % 2 else -1)))
     q = hq.slerp(gq, float(smooth(.05, 1, e)))
     k = 1 + .85 * float(smooth(0, .8, e))
-    return pos, q, (k, k, k * max(.004, float(smooth(0, .22, e)))), 1 - .80 * float(smooth(.05, .8, e))
+    return pos, q, (k, k, k * max(.004, float(smooth(0, .22, e)))), 1 - .66 * float(smooth(.05, .8, e))
 
 
 def m_icon(k):
@@ -883,7 +887,7 @@ def build_icons(coll):
 def build_phone(coll):
     root = bpy.data.objects.new("phone", None)
     link(root)
-    ti, back = m_titan(), m_back("back_glass", .31, (.0020, .0225, .072))
+    ti, back = m_titan(), m_back("back_glass", .31, (.0018, .0240, .084))
     gloss = m_back("plateau_glass", .10, (.0014, .0125, .038))
     black = simple("bezel", (.0012, .0016, .0022), .03, spec=.5)
     dark = simple("cavity", (.002, .002, .003), .6)
@@ -1012,9 +1016,10 @@ if LAND:
     SIGN = {"STORE": (800, 150, 140), "BUILD": (655, 150, 116), "SETUP": (958, 168, 98), "LIVE": (800, 142, 166)}   # centre x, centre y, cap height (px)
     GATE = {"STORE": ((800, 700, -22), (800, 530, 50)), "LIVE": ((800, 760, -40), (800, 520, 30))}               # centre x, half width, top: nearest / farthest
 else:
-    SIGN = {"STORE": (360, 196, 96), "BUILD": (300, 170, 78), "SETUP": (420, 230, 66), "LIVE": (360, 196, 128)}
+    SIGN = {"STORE": (360, 196, 96), "BUILD": (345, 172, 84), "SETUP": (420, 230, 66), "LIVE": (360, 196, 128)}
     GATE = {"STORE": ((360, 372, 62), (360, 340, 92)), "LIVE": ((360, 372, 62), (360, 326, 92))}
 CEIL = 5.4
+DIM = track([(0, 1), (130, 1), (143, .0), (225, .0)], 1.5)     # the LIVE sign goes out as the camera dives into the screen
 GATE_L = (6.0, 2.6, 1.25, .62)      # radiance of the four frames, front to back
 
 
@@ -1099,7 +1104,7 @@ def led_loop(name, w, h, r, mats, M, led="led"):
     L, fn = LED_LIGHT[led]
     out = [a, b]
     for x, y, ww, hh in ((0, h / 2, w - 2 * r, .0125), (0, -h / 2, w - 2 * r, .0125), (-w / 2, 0, .0125, h - 2 * r), (w / 2, 0, .0125, h - 2 * r)):
-        ob = area("bar", M @ Matrix.Translation((x * .996, y * .996, .03)) @ Matrix.Rotation(math.pi, 4, "Y"), ww, hh, L, LEDC, fn=fn)
+        ob = area("bar", M @ Matrix.Translation((x * .996, y * .996, .03)) @ Matrix.Rotation(math.pi, 4, "Y"), ww, hh, L, (.42, .70, 1.0), fn=fn)
         ob.visible_glossy = False
         out.append(ob)
     return out
@@ -1166,7 +1171,7 @@ def build_room():
     ceil = simple("ceiling", (.006, .007, .009), .7)
     mesh_ob("floor", [(-7.6, -10, 0), (6.2, -10, 0), (6.2, 5.8, 0), (-7.6, 5.8, 0)], [(0, 1, 2, 3)], [floor])
     mesh_ob("ceiling", [(-7.6, -10, CEIL), (-7.6, 5.8, CEIL), (6.2, 5.8, CEIL), (6.2, -10, CEIL)], [(0, 1, 2, 3)], [ceil])
-    mats = dict(trim=simple("sign_trim", (.22, .24, .27), .22, 1.0), face=m_acrylic(1.12), halo=m_emit("sign_halo", (.58, .79, 1.0), 15),
+    mats = dict(trim=simple("sign_trim", (.22, .24, .27), .22, 1.0), 
                 channel=simple("channel", (.02, .022, .026), .35, .8))
     # each frame of a gate is a little dimmer than the one in front of it; the LIVE gate wakes up while the camera is on its way there
     lamps = {"STORE": track([(0, 1), (36, 1), (62, 0), (225, 0)], 2), "LIVE": track([(0, 0), (62, 0), (104, 1), (225, 1)], 2)}
@@ -1194,7 +1199,8 @@ def build_room():
                 if abs(xax.dot(right)) < .7:
                     ob.matrix_world = T @ Matrix.Rotation(math.pi / 2, 4, "Z")
                 ob.visible_glossy = False
-        build_sign(word, mats)
+        dim = DIM if word == "LIVE" else (lambda f: 1.0)
+        build_sign(word, dict(mats, face=m_acrylic(1.12, dim), halo=m_emit("sign_halo", (.52, .76, 1.0), 15, fn=dim)))
         if word in GATE:
             near, far = GATE[word]
             s = 1 if at > 0 else -1
@@ -1257,7 +1263,7 @@ def build_tunnel(mats):
     panel = Mat("shell")
     p = panel("NewGeometry").outputs["Position"]
     r = panel.ramp(panel.noise(p, 1.1, 4), .35, .7, .30, .46)
-    shell = panel.out(panel("BsdfPrincipled", Base_Color=(.004, .010, .020), Roughness=r, Specular_IOR_Level=.30, Specular_Tint=(.45, .72, 1.0)))
+    shell = panel.out(panel("BsdfPrincipled", Base_Color=(.0025, .013, .034), Roughness=r, Specular_IOR_Level=.30, Specular_Tint=(.45, .72, 1.0)))
     o = rrect(TW + .24, TH + .16, .5, 2.4, 26)
     prof = [(0, -.45)]
     x = 1.0
@@ -1268,8 +1274,8 @@ def build_tunnel(mats):
     sh = sweep("shell", o, prof, [shell], scale=1, sharp=25, flip=True)
     sh.matrix_world = Matrix.Translation(TUNNEL + Vector((0, 0, TH / 2 - .02))) @ M
     mesh_ob("tunnel_floor", [TUNNEL + Vector(q) for q in ((-.45, -3, 0), (TEND + 1, -3, 0), (TEND + 1, 3, 0), (-.45, 3, 0))], [(0, 1, 2, 3)], [m_floor()])
-    led = dict(mats, led=m_emit("tunnel_led", LEDC, 5.5, .55, eye=True))
-    LED_LIGHT["led"] = (5.5, SHOW["tunnel"])
+    led = dict(mats, led=m_emit("tunnel_led", LEDC, 4.2, .38, eye=True, low=.12))
+    LED_LIGHT["led"] = (5.0, SHOW["tunnel"])
     x = 1.0
     while x < TEND:
         led_loop("ring", TW, TH, .42, led, Matrix.Translation(TUNNEL + Vector((x, 0, TH / 2 + .012))) @ face)
