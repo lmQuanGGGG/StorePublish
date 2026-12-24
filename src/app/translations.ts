@@ -16,13 +16,13 @@ export const translations = {
     hero_btn_calc: "Tự tính chi phí",
 
     // Pricing
-    pricing_title: "Chọn gói phát hành phù hợp",
+    pricing_title: "Chọn gói *phát hành* phù hợp",
     pricing_desc: "Chi phí rõ ràng, không phát sinh",
     price_popular: "Phổ biến",
     btn_select: "Chọn",
     
     // Calculator
-    calc_title: "Chốt deal nhanh hơn",
+    calc_title: "Chốt deal *nhanh hơn*",
     calc_desc: "Chọn gói, hệ thống tự tạo báo giá hoàn chỉnh và gửi thẳng vào email của bạn.",
     calc_box_title: "Báo giá Dịch vụ",
     calc_section_1: "Thông tin chung",
@@ -79,13 +79,13 @@ export const translations = {
     hero_btn_calc: "Estimate Cost",
 
     // Pricing
-    pricing_title: "Choose your publishing plan",
+    pricing_title: "Choose your *publishing plan*",
     pricing_desc: "Transparent pricing, no hidden fees",
     price_popular: "Popular",
     btn_select: "Select",
     
     // Calculator
-    calc_title: "Close deals faster",
+    calc_title: "Close deals *faster*",
     calc_desc: "Pick your package, get a complete quote — delivered straight to your email.",
     calc_box_title: "Service Quote",
     calc_section_1: "General Information",

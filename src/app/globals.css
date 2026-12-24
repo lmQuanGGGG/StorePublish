@@ -75,5 +75,91 @@
 }
 
 @theme inline {
-  --font-sans: var(--font-inter);
+  --font-sans: var(--font-grotesk);
+  --tracking-tight: var(--khit-nho);
+}
+
+/* Chữ tạm trong lúc font chính đang tải: Arial kéo cho cùng bề ngang và chiều cao, để lúc đổi sang chữ thật dòng không nhảy.
+   Ba khuôn: chữ thường, chữ đậm, tiêu đề (rộng 115%). Chừa ký hiệu ₫ vì font chính không có, để máy lấy từ font hệ thống cho đúng độ đậm. */
+@font-face {
+  font-family: "Chu tam";
+  src: local("Arial");
+  font-weight: 100 550;
+  font-stretch: 75% 109%;
+  size-adjust: 103.2%;
+  ascent-override: 105.6%;
+  descent-override: 31.0%;
+  line-gap-override: 0%;
+  unicode-range: U+0-20AA, U+20AC-FFFF;
+}
+@font-face {
+  font-family: "Chu tam";
+  src: local("Arial Bold"), local("Arial-BoldMT");
+  font-weight: 551 900;
+  font-stretch: 75% 109%;
+  size-adjust: 98.7%;
+  ascent-override: 110.4%;
+  descent-override: 32.4%;
+  line-gap-override: 0%;
+  unicode-range: U+0-20AA, U+20AC-FFFF;
+}
+@font-face {
+  font-family: "Chu tam";
+  src: local("Arial Bold"), local("Arial-BoldMT");
+  font-weight: 551 900;
+  font-stretch: 110% 125%;
+  size-adjust: 106.6%;
+  ascent-override: 102.3%;
+  descent-override: 30.0%;
+  line-gap-override: 0%;
+  unicode-range: U+0-20AA, U+20AC-FFFF;
+}
+
+/* Cuộn mượt của trình duyệt chỉ dùng khi Lenis không chạy (ví dụ máy bật giảm chuyển động). */
+html:not(.lenis) { scroll-behavior: smooth; }
+
+/* Tiêu đề cùng kiểu với biển chữ đèn: rộng 115%, nét 700, chữ sát nhau. --khit cho tiêu đề lớn, --khit-nho cho tiêu đề nhỏ. */
+:root { --khit: -.03em; --khit-nho: -.02em; }
+:lang(en) { --khit: -.018em; --khit-nho: -.012em; } /* tiếng Anh thưa hơn vì r-v, r-y, t-y dễ chạm nhau */
+h1, h2, h3 { font-stretch: 115%; }
+
+/* Từ nhấn trong tiêu đề: giữ nguyên nét chữ, chỉ lùi màu lại. */
+h1 em, h2 em {
+    color: color-mix(in srgb, currentColor 50%, transparent);
+    font-style: normal;
+}
+.section-title em, .published-apps-head em { white-space: nowrap; }
+
+/* Tiêu đề và câu dẫn của từng khu (SectionTitle trong page.tsx). */
+.section-title {
+    margin: 0 0 .28em;
+    color: #16171a;
+    font-size: clamp(34px, 4.7vw, 72px);
+    font-weight: 700;
+    line-height: 1.12;
+    letter-spacing: var(--khit);
+    word-spacing: .05em;
+    text-wrap: balance;
+}
+.section-lead {
+    max-width: 58ch;
+    margin: 0 auto;
+    color: #5f636e;
+    font-size: clamp(16px, 1.3vw, 19px);
+    line-height: 1.55;
+    text-wrap: balance;
+}
+
+/* Điện thoại: để dòng ngắt ngay trước từ nhấn; chia đều hai dòng dễ bẻ đôi một cụm từ. */
+@media (max-width: 700px) {
+    .section-title { text-wrap: wrap; }
+}
+
+/* Bảng dịch vụ trên điện thoại: mỗi dịch vụ xếp thành một khối (tên, nội dung, giá) để giá không bị cắt. */
+@media (max-width: 700px) {
+    .services-table, .services-table tbody, .services-table tr, .services-table td { display: block; width: 100%; }
+    .services-table colgroup, .services-table thead, .services-table tbody.hidden { display: none; }
+    .services-table tr { padding: 20px 24px; }
+    .services-table td { padding: 0; text-align: left; white-space: normal; }
+    .services-table td + td { margin-top: 6px; }
 }

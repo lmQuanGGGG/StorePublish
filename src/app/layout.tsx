@@ -1,10 +1,15 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { Mona_Sans } from "next/font/google";
 import "./globals.css";
 
-const inter = Inter({
-  variable: "--font-inter",
+// Một font cho cả trang, cùng font với biển chữ đèn ở màn mở đầu (src/app/stage/sign.json).
+// Tiêu đề dùng bản rộng 115% nét đậm (globals.css), chữ thường dùng bề ngang chuẩn.
+const mona = Mona_Sans({
+  variable: "--font-grotesk",
   subsets: ["latin", "vietnamese"],
+  axes: ["wdth"],
+  adjustFontFallback: false, // chữ tạm khai báo sẵn trong globals.css, có tính riêng cho tiêu đề
+  fallback: ["Chu tam", "system-ui", "Arial", "sans-serif"],
 });
 
 export const metadata: Metadata = {
@@ -45,10 +50,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="vi"
-      className={`${inter.variable} scroll-smooth`}
-    >
+    <html lang="vi" className={mona.variable}>
       <body className="bg-slate-50 text-slate-900 min-h-screen selection:bg-indigo-500 selection:text-white font-sans">
         {children}
       </body>

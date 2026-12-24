@@ -1,0 +1,105 @@
+/* Màn đầu trang (HeroStage.tsx). Chiều cao khu = quãng cuộn; khung nhìn dính dưới thanh menu 48px. */
+.hero-stage { --bar: 48px; --edge: clamp(20px, 4.4vw, 72px); position: relative; height: 700vh; background: #07080b; color: #fff; }
+.hero-stage-view { --h: max(480px, 100vh - var(--bar)); position: sticky; top: var(--bar); height: calc(100vh - var(--bar)); height: calc(100svh - var(--bar)); min-height: 480px; overflow: hidden; background: #07080b; }
+@supports (height: 1svh) { .hero-stage-view { --h: max(480px, 100svh - var(--bar)); } }
+/* Ảnh mở trang: cửa tiệm chưa lên đèn, thấy ngay; cảnh 3D tải xong thì phủ lên đúng chỗ rồi bật đèn (HeroStage.tsx đo tấm ảnh này).
+   --u là bề rộng của một điểm ảnh gốc: đủ thấy cả bảng hiệu tiệm lẫn biển chữ, bên trái còn chỗ cho đoạn mô tả. Ảnh gốc rộng 1448, nối thêm 520 về bên trái. */
+.hero-stage-view { --u: max(min(var(--h) / 856, 100vw / 1130), 100vw / 1968, var(--h) / 1086); }
+.hero-stage-poster { position: absolute; right: min(0px, (100vw - var(--u) * 1448) * .607); bottom: calc((var(--u) * 1086 - var(--h)) * -.226); width: calc(var(--u) * 1968); max-width: none; height: calc(var(--u) * 1086); filter: brightness(.42); }
+@media (prefers-reduced-motion: reduce) { .hero-stage-poster { filter: none; } }
+.hero-stage-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; opacity: 0; transition: opacity .6s ease; }
+.hero-stage[data-ready] .hero-stage-canvas { opacity: 1; }
+/* Trụ thép của khung cửa lướt ngang ống kính, che chỗ chuyển từ phòng này sang phòng kia. */
+.hero-stage-seam { position: absolute; top: -2%; bottom: -2%; left: 0; width: clamp(56px, 8.5vw, 150px); visibility: hidden; background: linear-gradient(90deg, #0a0a0c, #1d1c1d 9%, #26231f 13%, #121113 22%, #0b0b0d 60%, #17161a 84%, #2b2824 90%, #0d0d0f); filter: blur(3px); pointer-events: none; will-change: transform; }
+.hero-stage-shade { position: absolute; inset: auto 0 0; height: 58%; background: linear-gradient(0deg, rgba(7, 8, 11, .88), rgba(7, 8, 11, .6) 38%, rgba(7, 8, 11, .2) 72%, transparent); pointer-events: none; }
+
+.hero-stage-intro, .hero-stage-cap { --rise: 0; position: absolute; right: var(--edge); bottom: clamp(28px, 6.4vh, 64px); left: var(--edge); transform: translateY(calc(var(--rise) * 28px)); }
+/* Mô tả nằm góc dưới bên trái: bên phải là biển chữ, đặt ở đó sẽ đè lên. */
+.hero-stage-intro { right: auto; width: min(372px, 34vw); }
+.hero-stage-intro::before { content: ""; position: absolute; z-index: -1; inset: -130px -90px -90px -190px; background: radial-gradient(closest-side, rgba(4, 6, 9, .86), rgba(4, 6, 9, .62) 48%, transparent); pointer-events: none; }
+.hero-stage-foot { display: none; }
+.hero-stage-cap h2 { margin: 0; font-weight: 700; line-height: 1.12; letter-spacing: var(--khit); word-spacing: .05em; text-wrap: balance; }
+.hero-stage-cap h2 em { display: block; padding-bottom: .1em; }
+.hero-stage-intro p { margin: 0; color: rgba(255, 255, 255, .88); font-size: clamp(15px, 1.12vw, 18px); line-height: 1.5; letter-spacing: -.005em; text-wrap: pretty; }
+.hero-stage-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.hero-stage-button { display: inline-flex; flex: 1 1 150px; align-items: center; justify-content: center; gap: 8px; min-height: 50px; padding: 0 22px; border: 1px solid rgba(255, 255, 255, .36); border-radius: 999px; color: #fff; background: rgba(12, 12, 15, .42); font-size: 15px; font-weight: 550; white-space: nowrap; transition: background .25s ease, color .25s ease; }
+.hero-stage-button:hover { background: rgba(255, 255, 255, .16); }
+.hero-stage-button--main { border-color: #fff; color: #16171a; background: #fff; }
+.hero-stage-button--main:hover { background: #ece8e1; }
+.hero-stage-button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+
+.hero-stage-cap { opacity: 0; visibility: hidden; pointer-events: none; }
+.hero-stage-cap h2 { font-size: clamp(36px, 4.9vw, 82px); }
+.hero-stage-cap p { max-width: 40ch; margin: 14px 0 0; color: rgba(255, 255, 255, .84); font-size: clamp(15px, 1.25vw, 19px); line-height: 1.5; text-wrap: balance; }
+.hero-stage-white { position: absolute; inset: 0; background: #f5f5f7; opacity: 0; pointer-events: none; }
+/* Tiêu đề khu kế tiếp nằm sẵn trên trang trắng trong tivi, lớn dần theo máy quay rồi thành tiêu đề thật. */
+.hero-stage-sheet { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; visibility: hidden; color: #16171a; text-align: center; pointer-events: none; }
+.hero-stage-sheet > div { width: min(100% - 2 * var(--edge), 860px); }
+
+.hero-stage[data-flat] { height: auto; }
+.hero-stage[data-flat] .hero-stage-view { position: relative; top: 0; }
+.hero-stage[data-flat] .hero-stage-canvas { display: none; }
+.hero-stage[data-flat] .hero-stage-poster { filter: none; }
+
+/* Thanh menu nền tối khi đang ở trong sân khấu; tối sẵn từ đầu để lúc mở trang không bị nháy trắng. */
+.site-header { transition: background-color .35s ease, border-color .35s ease; }
+html:not([data-stage-light]) .site-header { border-color: rgba(255, 255, 255, .1); color: #fff; background: #07080b; }
+html:not([data-stage-light]) .site-header nav, html:not([data-stage-light]) .site-header nav a:hover { color: rgba(255, 255, 255, .86); }
+html:not([data-stage-light]) .site-header nav a:hover { color: #fff; }
+html:not([data-stage-light]) .site-header > div:first-child a[href="#calculator"] { color: #8dbbff; }
+html:not([data-stage-light]) .site-header nav a[href="#calculator"] { color: inherit !important; }
+html:not([data-stage-light]) .site-header button:not([class*="rounded-full"]) { color: #fff; }
+
+/* Khu giới thiệu trượt lên ngay dưới tiêu đề vừa hiện trên tivi, để không có quãng cuộn trống.
+   Tiêu đề đã nằm ở màn đầu nên bấm menu thì dừng sớm hơn một đoạn cho thấy cả tiêu đề. */
+html:not([data-stage="off"]) .hero-stage + #about { position: relative; z-index: 1; margin-top: -29vh; padding-top: 0; scroll-margin-top: 58vh; border-top: 0; }
+.about-head { display: none; }
+html[data-stage="off"] .about-head { display: block; }
+
+/* Màn đầu đã đi qua cả bốn phòng nên khu giới thiệu không lặp lại ảnh. */
+.about-photos { display: none; }
+html[data-stage="off"] .about-photos { display: grid; }
+
+/* Thẻ bảng giá: chia bài khi cuộn tới (CardDeal.tsx), rê chuột thì nghiêng theo tay kèm vệt sáng. */
+.deal-grid { position: relative; perspective: 1500px; }
+.deal-card { --glare-x: 50%; --glare-y: 50%; position: relative; transform-style: preserve-3d; }
+.deal-card > * { backface-visibility: hidden; }
+/* Lưng lá bài: xanh đen mờ, dấu SP của logo ở giữa. */
+.deal-card::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%22180 130 370 340%22%3E%3Cpath fill=%22%238fa9c0%22 d=%22M434,149 L270,149 A76,76 0 0 0 270,301 L338,301 Q362,301 360,325 L355,352 Q372,330 411,330 L411,318 Q411,249 340,249 L270,249 A25,25 0 0 1 270,199 L388,199 Q398,199 404,191 Z%22/%3E%3Cpath fill=%22%23eef5fc%22 d=%22M386,221 L455,221 A80,80 0 0 1 455,381 L400,381 L388,415 L327,454 L355,352 Q372,330 411,330 L452,330 A29.5,29.5 0 0 0 452,271 L398,271 Q380,254 362,250 Z%22/%3E%3C/svg%3E") 50% 50% / 84px auto no-repeat, radial-gradient(circle at 50% 50%, rgba(87, 134, 171, .34), transparent 58%), repeating-linear-gradient(90deg, rgba(255, 255, 255, .035) 0 1px, transparent 1px 9px), linear-gradient(155deg, #0c2a42, #04101b 70%); box-shadow: inset 0 0 0 1px rgba(160, 196, 226, .3), inset 0 0 0 11px rgba(4, 12, 21, .55), inset 0 0 0 12px rgba(160, 196, 226, .16); transform: rotateY(180deg) translateZ(1px); backface-visibility: hidden; pointer-events: none; }
+.deal-card::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: radial-gradient(340px circle at var(--glare-x) var(--glare-y), rgba(87, 134, 171, .2), transparent 62%); box-shadow: 0 30px 60px -22px rgba(2, 38, 64, .42); opacity: var(--tilt-active, 0); backface-visibility: hidden; pointer-events: none; }
+.deal-card--dark::after { background: radial-gradient(340px circle at var(--glare-x) var(--glare-y), rgba(255, 255, 255, .22), transparent 62%); }
+
+/* Màn hình dọc: biển chữ rộng gần hết màn hình, mô tả nằm bên dưới trên nền tối.
+   Đủ cao thì thấy cả bảng hiệu tiệm, không đủ thì ảnh bắt đầu ngay dưới bảng hiệu để khỏi cắt ngang chữ. */
+@media (max-aspect-ratio: 1/1) {
+  .hero-stage-view {
+    --text: 186px;
+    --room: calc(var(--h) - var(--text));
+    --low: calc((134vw - var(--room)) * 999);
+    --full: min(100vw / 522, var(--room) / 822);
+    --u: calc(var(--full) + clamp(0px, var(--low), min(100vw / 522, var(--room) / 583) - var(--full)));
+    --top: calc(var(--u) * -186 - clamp(0px, var(--low), var(--u) * 239));
+  }
+  .hero-stage-poster { top: calc(var(--top) + var(--u) * 150); right: auto; bottom: auto; left: calc(50% - var(--u) * 443); width: calc(var(--u) * 886); height: calc(var(--u) * 936); }
+  .hero-stage-foot { position: absolute; display: block; inset: calc(var(--top) + var(--u) * 968) 0 0; background: linear-gradient(180deg, transparent, rgba(7, 8, 11, .82) 54px, #07080b 110px); pointer-events: none; }
+  .hero-stage-intro { right: var(--edge); bottom: clamp(18px, 3.4vh, 40px); width: auto; max-width: 560px; }
+  .hero-stage-intro::before { content: none; }
+}
+@media (max-width: 1100px) {
+  .hero-stage-cap h2 { font-size: clamp(36px, 6.3vw, 68px); }
+}
+@media (max-width: 760px) {
+  .hero-stage { height: 600vh; }
+  .hero-stage-cap h2 { font-size: clamp(31px, 9.4vw, 58px); }
+  .hero-stage-shade { height: 66%; }
+  .hero-stage-seam { width: 84px; }
+  .hero-stage-button { padding: 0 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-stage { height: auto; }
+  .hero-stage-view { position: relative; top: 0; }
+  .hero-stage-canvas { transition: none; }
+  .about-photos { display: grid; }
+  .about-head { display: block; }
+  html .hero-stage.hero-stage + #about { margin-top: 0; padding-top: 96px; scroll-margin-top: 0; }
+}
