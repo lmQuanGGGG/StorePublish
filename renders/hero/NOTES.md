@@ -14,7 +14,7 @@ Dung lượng: ảnh 29 MB, UV 3 MB. Vượt mức 12 MB dự tính ban đầu, 
 
 ## Số đo
 - Máy: 4 nhân CPU (Xeon 2.1 GHz), không có card đồ hoạ. 64 mẫu, ngưỡng nhiễu 0,02, khử nhiễu.
-- Ảnh: khoảng 65 giây một khung (từ 56 đến 97; các khung lâu là lúc máy phải dựng UV song song).
+- Ảnh: khoảng 65 giây một khung (từ 56 đến 105; các khung lâu là lúc máy phải dựng UV song song).
 - UV: khoảng 5 đến 11 giây một khung khi chạy một mình, 8 đến 25 giây khi chạy song song với ảnh.
 - Tổng thời gian máy cho 123 ảnh: khoảng 140 phút.
 - Icon thật: KHÔNG tải (mạng chặn `itunes.apple.com`). Mặt icon để xám #d9d9d9, ghép icon thật qua hình UV.
