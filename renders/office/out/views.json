@@ -425,8 +425,8 @@
    "fovX": 76,
    "fovY": 52.05284,
    "size": [
-    2240,
-    1400
+    1600,
+    1000
    ],
    "view": [
     0.9967639,
@@ -465,7 +465,7 @@
     0.0
    ],
    "door": "views/door-d-03.webp",
-   "ready": false,
+   "ready": true,
    "doorReady": false
   },
   {
