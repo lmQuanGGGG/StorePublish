@@ -1,0 +1,4 @@
+__pycache__/
+*.r.png
+*.tmp
+*.tmp.*
