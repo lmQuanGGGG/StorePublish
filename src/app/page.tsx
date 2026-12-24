@@ -16,13 +16,13 @@ import {
 import { translations } from "./translations";
 import CardDeal from "./stage/CardDeal";
 import HeroStage from "./stage/HeroStage";
+import Finale from "./lower/Finale";
+import LowerMotion from "./lower/LowerMotion";
+import RollingNumber from "./lower/RollingNumber";
+import ServicesStage from "./lower/ServicesStage";
+import SectionTitle from "./SectionTitle";
 import Showcase from "./showcase/Showcase";
 import SmoothScroll, { scrollToSection } from "./SmoothScroll";
-
-/** Tiêu đề của một khu; mấy từ đặt giữa hai dấu * dùng kiểu chữ nghiêng có chân. */
-function SectionTitle({ text }: { text: string }) {
-  return <h2 className="section-title">{text.split("*").map((part, index) => (index % 2 ? <em key={index}>{part}</em> : part))}</h2>;
-}
 
 export default function Home() {
   const [lang, setLang] = useState<'vi' | 'en'>('vi');
@@ -30,7 +30,6 @@ export default function Home() {
   const serviceTabsRef = useRef<HTMLDivElement>(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('platform');
-  const [activeServicePage, setActiveServicePage] = useState('store');
   const [basePrice, setBasePrice] = useState(1800000);
   const [baseName, setBaseName] = useState("Basic Android");
   const [baseType, setBaseType] = useState("android");
@@ -162,7 +161,7 @@ export default function Home() {
   }, [lang]);
 
   useEffect(() => {
-    const sections = document.querySelectorAll<HTMLElement>('[data-reveal], [data-reveal-item]');
+    const sections = document.querySelectorAll<HTMLElement>('[data-reveal], [data-reveal-item], [data-ink]');
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
@@ -178,24 +177,6 @@ export default function Home() {
 
     sections.forEach((section) => observer.observe(section));
     return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    const pages = ['store', 'web', 'app', 'crm-ai', 'film', 'dev', 'ads'];
-    const services = document.getElementById('services');
-    if (!services) return;
-    // Mỗi lần đổi thẻ là vẽ lại cả trang, nên chỉ đổi khi khu Dịch vụ đang trên màn hình; để chạy ngầm thì cuộn ở khu khác bị khựng.
-    let isOnScreen = false;
-    const observer = new IntersectionObserver(([entry]) => { isOnScreen = entry.isIntersecting; });
-    observer.observe(services);
-    const timer = window.setInterval(() => {
-      if (!isOnScreen) return;
-      setActiveServicePage((current) => pages[(pages.indexOf(current) + 1) % pages.length]);
-    }, 7000);
-    return () => {
-      observer.disconnect();
-      window.clearInterval(timer);
-    };
   }, []);
 
   useEffect(() => {
@@ -599,12 +580,13 @@ export default function Home() {
       <SmoothScroll />
       <Showcase lang={lang} onQuoteFilm={openFilmQuote} />
       <CardDeal />
+      <LowerMotion />
 
       {/* Pricing Packages */}
       <section id="packages" data-reveal className="py-20 scroll-mt-12 relative z-10">
         <div className="max-w-6xl mx-auto px-4 md:px-6">
           <div className="text-center mb-16">
-            <SectionTitle text={t.pricing_title} />
+            <SectionTitle text={t.pricing_title} ink />
             <p className="section-lead">{t.pricing_desc}</p>
           </div>
 
@@ -707,7 +689,7 @@ export default function Home() {
           </div>
 
           <div className="text-center mt-24 mb-16">
-            <SectionTitle text={lang === 'vi' ? 'Dịch vụ *phát triển*' : 'Development *services*'} />
+            <SectionTitle text={lang === 'vi' ? 'Dịch vụ *phát triển*' : 'Development *services*'} ink />
             <p className="section-lead">
               {lang === 'vi' ? 'Bên cạnh xuất bản App, chúng tôi cung cấp dịch vụ Lập trình phần mềm toàn diện.' : 'Besides App Publishing, we provide full software development services.'}
             </p>
@@ -808,14 +790,14 @@ export default function Home() {
       <section id="calculator" data-reveal className="mb-20 scroll-mt-12 relative z-10 border-t border-[#d2d2d7]/50 pt-20">
         <div className="max-w-6xl mx-auto px-4 md:px-6">
           <div className="text-center mb-16">
-            <SectionTitle text={t.calc_title} />
+            <SectionTitle text={t.calc_title} ink />
             <p className="section-lead">{t.calc_desc}</p>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
             
             {/* Left side - Selection */}
-            <div className="lg:col-span-7">
+            <div data-calc="pick" className="lg:col-span-7">
               {/* Tabs */}
               <div ref={serviceTabsRef} className="service-tabs flex overflow-x-auto gap-2 pb-4 mb-4">
                 {[0, 1].map(copy => (
@@ -1115,7 +1097,7 @@ export default function Home() {
             </div>
 
             {/* Right side - Summary */}
-            <div className="lg:col-span-5 relative">
+            <div data-calc="sum" className="lg:col-span-5 relative">
 
               {/* Multiplier Block */}
               <div className="bg-white rounded-[24px] p-6 shadow-[0_4px_24px_rgba(0,0,0,0.04)] mb-6 border border-[#d2d2d7]/40">
@@ -1198,7 +1180,7 @@ export default function Home() {
 
                 <div className="flex flex-wrap justify-between items-end gap-x-4 gap-y-1 mb-6">
                   <span className="text-[19px] font-medium tracking-tight whitespace-nowrap">{lang === 'vi' ? 'Tổng cộng' : 'Total'}</span>
-                  <span className="text-[32px] leading-[1.15] sm:text-4xl font-semibold tracking-tight whitespace-nowrap">{formatMoney(total)}</span>
+                  <span className="text-[32px] leading-[1.15] sm:text-4xl font-semibold tracking-tight whitespace-nowrap"><RollingNumber text={formatMoney(total)} /></span>
                 </div>
 
                 <div className="bg-white rounded-[16px] p-5 mb-10 flex flex-col items-center text-center">
@@ -1271,7 +1253,7 @@ export default function Home() {
       {/* Extra Costs & Notes (Unified) */}
       <section data-reveal className="py-20 border-t border-[#d2d2d7]/50 bg-white">
         <div className="max-w-6xl mx-auto px-4 md:px-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+          <div data-book className="grid grid-cols-1 md:grid-cols-2 gap-8">
             <div className="bg-[#f5f5f7] rounded-[24px] p-8 shadow-[0_4px_24px_rgba(0,0,0,0.02)]">
               <h3 className="text-[27px] leading-tight font-semibold tracking-tight mb-8 text-[#16171a]">
                 {activeTab === 'film'
@@ -1290,7 +1272,7 @@ export default function Home() {
                     </div>
                     <div className="text-right shrink-0">
                       <div className="text-[17px] font-semibold text-[#1d1d1f] mb-1">{lang === 'vi' ? 'Theo thực tế' : 'Actual cost'}</div>
-                      <div className="text-[13px] font-medium whitespace-nowrap text-[#5f636e] bg-[#e8e8ed] px-3 py-1 rounded-full">{lang === 'vi' ? 'Khách trả' : 'Client pays'}</div>
+                      <div className="ml-auto w-fit text-[13px] font-medium whitespace-nowrap text-[#5f636e] bg-[#e8e8ed] px-3 py-1 rounded-full">{lang === 'vi' ? 'Khách trả' : 'Client pays'}</div>
                     </div>
                   </div>
                   <div className="flex justify-between items-start gap-4 pb-6 border-b border-[#d2d2d7]/50">
@@ -1300,7 +1282,7 @@ export default function Home() {
                     </div>
                     <div className="text-right shrink-0">
                       <div className="text-[17px] font-semibold text-[#1d1d1f] mb-1">{lang === 'vi' ? 'Theo lượng dùng' : 'Pay as you go'}</div>
-                      <div className="text-[13px] font-medium whitespace-nowrap text-[#5f636e] bg-[#e8e8ed] px-3 py-1 rounded-full">{lang === 'vi' ? 'Tùy nhu cầu' : 'As needed'}</div>
+                      <div className="ml-auto w-fit text-[13px] font-medium whitespace-nowrap text-[#5f636e] bg-[#e8e8ed] px-3 py-1 rounded-full">{lang === 'vi' ? 'Tùy nhu cầu' : 'As needed'}</div>
                     </div>
                   </div>
                   <div className="flex justify-between items-start gap-4">
@@ -1310,7 +1292,7 @@ export default function Home() {
                     </div>
                     <div className="text-right shrink-0">
                       <div className="text-[17px] font-semibold text-[#1d1d1f] mb-1">{lang === 'vi' ? 'Báo giá riêng' : 'Quoted separately'}</div>
-                      <div className="text-[13px] font-medium whitespace-nowrap text-[#5f636e] bg-[#e8e8ed] px-3 py-1 rounded-full">{lang === 'vi' ? 'Tùy nhu cầu' : 'As needed'}</div>
+                      <div className="ml-auto w-fit text-[13px] font-medium whitespace-nowrap text-[#5f636e] bg-[#e8e8ed] px-3 py-1 rounded-full">{lang === 'vi' ? 'Tùy nhu cầu' : 'As needed'}</div>
                     </div>
                   </div>
                 </div>
@@ -1323,7 +1305,7 @@ export default function Home() {
                     </div>
                     <div className="text-right">
                       <div className="text-[17px] font-semibold text-[#1d1d1f] mb-1">{lang === 'vi' ? '300.000đ - 600.000đ/năm' : '$12 - $25/year'}</div>
-                      <div className="text-[13px] font-medium whitespace-nowrap text-[#5f636e] bg-[#e8e8ed] px-3 py-1 rounded-full">{lang === 'vi' ? 'Khách trả' : 'Client pays'}</div>
+                      <div className="ml-auto w-fit text-[13px] font-medium whitespace-nowrap text-[#5f636e] bg-[#e8e8ed] px-3 py-1 rounded-full">{lang === 'vi' ? 'Khách trả' : 'Client pays'}</div>
                     </div>
                   </div>
                   <div className="flex justify-between items-start pb-6 border-b border-[#d2d2d7]/50">
@@ -1333,7 +1315,7 @@ export default function Home() {
                     </div>
                     <div className="text-right">
                       <div className="text-[17px] font-semibold text-[#1d1d1f] mb-1">{lang === 'vi' ? 'Từ 1.200.000đ/năm' : 'From $50/year'}</div>
-                      <div className="text-[13px] font-medium whitespace-nowrap text-[#5f636e] bg-[#e8e8ed] px-3 py-1 rounded-full">{lang === 'vi' ? 'Khách trả' : 'Client pays'}</div>
+                      <div className="ml-auto w-fit text-[13px] font-medium whitespace-nowrap text-[#5f636e] bg-[#e8e8ed] px-3 py-1 rounded-full">{lang === 'vi' ? 'Khách trả' : 'Client pays'}</div>
                     </div>
                   </div>
                   <div className="flex justify-between items-start">
@@ -1343,7 +1325,7 @@ export default function Home() {
                     </div>
                     <div className="text-right">
                       <div className="text-[17px] font-semibold text-[#1d1d1f] mb-1">{lang === 'vi' ? 'Theo thực tế' : 'Actual usage'}</div>
-                      <div className="text-[13px] font-medium whitespace-nowrap text-[#8a5a00] bg-[#f59e0b]/15 px-3 py-1 rounded-full">{lang === 'vi' ? 'Lượng dùng' : 'Pay as you go'}</div>
+                      <div className="ml-auto w-fit text-[13px] font-medium whitespace-nowrap text-[#8a5a00] bg-[#f59e0b]/15 px-3 py-1 rounded-full">{lang === 'vi' ? 'Lượng dùng' : 'Pay as you go'}</div>
                     </div>
                   </div>
                 </div>
@@ -1355,8 +1337,8 @@ export default function Home() {
                       <div className="text-[14px] text-[#5f636e]">{lang === 'vi' ? 'Phí một lần duy nhất thu bởi Google' : 'One-time fee charged by Google'}</div>
                     </div>
                     <div className="text-right shrink-0">
-                      <div className="text-[17px] font-semibold text-[#1d1d1f] mb-1">25 USD</div>
-                      <div className="text-[13px] font-medium whitespace-nowrap text-[#5f636e] bg-[#e8e8ed] px-3 py-1 rounded-full">{lang === 'vi' ? 'Khách trả' : 'Client pays'}</div>
+                      <div className="text-[17px] font-semibold text-[#1d1d1f] mb-1"><RollingNumber text="25 USD" /></div>
+                      <div className="ml-auto w-fit text-[13px] font-medium whitespace-nowrap text-[#5f636e] bg-[#e8e8ed] px-3 py-1 rounded-full">{lang === 'vi' ? 'Khách trả' : 'Client pays'}</div>
                     </div>
                   </div>
                   <div className="flex justify-between items-start gap-4 pb-6 border-b border-[#d2d2d7]/50">
@@ -1365,8 +1347,8 @@ export default function Home() {
                       <div className="text-[14px] text-[#5f636e]">{lang === 'vi' ? 'Phí duy trì hàng năm thu bởi Apple' : 'Annual maintenance fee charged by Apple'}</div>
                     </div>
                     <div className="text-right shrink-0">
-                      <div className="text-[17px] font-semibold text-[#1d1d1f] mb-1">{lang === 'vi' ? '99 USD/năm' : '99 USD/year'}</div>
-                      <div className="text-[13px] font-medium whitespace-nowrap text-[#5f636e] bg-[#e8e8ed] px-3 py-1 rounded-full">{lang === 'vi' ? 'Khách trả' : 'Client pays'}</div>
+                      <div className="text-[17px] font-semibold text-[#1d1d1f] mb-1"><RollingNumber text={lang === 'vi' ? '99 USD/năm' : '99 USD/year'} /></div>
+                      <div className="ml-auto w-fit text-[13px] font-medium whitespace-nowrap text-[#5f636e] bg-[#e8e8ed] px-3 py-1 rounded-full">{lang === 'vi' ? 'Khách trả' : 'Client pays'}</div>
                     </div>
                   </div>
                   <div className="flex justify-between items-start gap-4 pb-6 border-b border-[#d2d2d7]/50">
@@ -1376,7 +1358,7 @@ export default function Home() {
                     </div>
                     <div className="text-right shrink-0">
                       <div className="text-[17px] font-semibold text-[#1d1d1f] mb-1">{lang === 'vi' ? 'Tự trang bị' : 'Self-provided'}</div>
-                      <div className="text-[13px] font-medium whitespace-nowrap text-[#5f636e] bg-[#e8e8ed] px-3 py-1 rounded-full">{lang === 'vi' ? 'Miễn phí nếu có sẵn' : 'Free if available'}</div>
+                      <div className="ml-auto w-fit text-[13px] font-medium whitespace-nowrap text-[#5f636e] bg-[#e8e8ed] px-3 py-1 rounded-full">{lang === 'vi' ? 'Miễn phí nếu có sẵn' : 'Free if available'}</div>
                     </div>
                   </div>
                   <div className="flex justify-between items-start gap-4">
@@ -1386,7 +1368,7 @@ export default function Home() {
                     </div>
                     <div className="text-right shrink-0">
                       <div className="text-[17px] font-semibold text-[#1d1d1f] mb-1">{lang === 'vi' ? 'Tính riêng' : 'Priced separately'}</div>
-                      <div className="text-[13px] font-medium whitespace-nowrap text-[#5f636e] bg-[#e8e8ed] px-3 py-1 rounded-full">{lang === 'vi' ? 'Tùy nhu cầu' : 'As needed'}</div>
+                      <div className="ml-auto w-fit text-[13px] font-medium whitespace-nowrap text-[#5f636e] bg-[#e8e8ed] px-3 py-1 rounded-full">{lang === 'vi' ? 'Tùy nhu cầu' : 'As needed'}</div>
                     </div>
                   </div>
                 </div>
@@ -1401,7 +1383,7 @@ export default function Home() {
                </h3>
                
                {activeTab === 'film' ? (
-                  <div className="space-y-6 text-[15px] text-[#1d1d1f] leading-relaxed">
+                  <div data-read className="space-y-6 text-[15px] text-[#1d1d1f] leading-relaxed">
                     <p>
                       <span className="font-semibold text-[#16171a] mr-1">{lang === 'vi' ? 'Quy trình:' : 'Process:'}</span>
                       <span>{lang === 'vi' ? 'Duyệt kịch bản, storyboard và tạo hình nhân vật trước, sau đó mới sản xuất video để hạn chế làm lại.' : 'Script, storyboard and character designs are approved first, then video production starts, so rework stays minimal.'}</span>
@@ -1420,7 +1402,7 @@ export default function Home() {
                     </p>
                   </div>
                ) : (activeTab === 'web' || activeTab === 'crm') ? (
-                  <div className="space-y-6 text-[15px] text-[#1d1d1f] leading-relaxed">
+                  <div data-read className="space-y-6 text-[15px] text-[#1d1d1f] leading-relaxed">
                     <p>
                       <span className="font-semibold text-[#16171a] mr-1">{lang === 'vi' ? 'Hạ tầng vận hành:' : 'Operating Infrastructure:'}</span> 
                       <span>{lang === 'vi' ? 'Toàn bộ bảng giá dịch vụ lập trình chưa bao gồm chi phí thuê bao hệ thống bên thứ ba, hạ tầng tên miền, máy chủ VPS Cloud lưu trữ hoặc các phần mềm quản trị cấu hình bản quyền.' : 'The development pricing does not include third-party system subscription fees, domain infrastructure, VPS Cloud hosting servers, or licensed configuration management software.'}</span>
@@ -1435,7 +1417,7 @@ export default function Home() {
                     </p>
                   </div>
                ) : (
-                  <div className="space-y-6 text-[15px] text-[#1d1d1f] leading-relaxed">
+                  <div data-read className="space-y-6 text-[15px] text-[#1d1d1f] leading-relaxed">
                     <p>
                       <span className="font-semibold text-[#16171a] mr-1">{lang === 'vi' ? 'Loại trừ chi phí:' : 'Cost Exclusions:'}</span>
                       <span>{lang === 'vi' ? 'Giá trên chưa bao gồm phí đăng ký tài khoản Google Play Developer (25$), Apple Developer (99$/năm), chi phí thiết kế icon/screenshot chuyên nghiệp, hosting/server và sửa đổi lớn trong source code gốc của ứng dụng.' : 'The above prices do not include Google Play Developer ($25) or Apple Developer ($99/year) registration fees, professional icon/screenshot design costs, hosting/servers, and major modifications to the app source code.'}</span>
@@ -1459,227 +1441,12 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Detailed Services Table */}
-      <section id="services" data-reveal className="py-20 scroll-mt-12 border-t border-[#d2d2d7]/50">
-        <div className="max-w-6xl mx-auto px-4 md:px-6">
-          <div className="text-center mb-16">
-            <SectionTitle text={lang === 'vi' ? 'Chi tiết *toàn bộ dịch vụ*' : 'Every service *in detail*'} />
-            <p className="section-lead">{lang === 'vi' ? 'Danh sách đầy đủ tất cả các dịch vụ hỗ trợ đưa ứng dụng lên các kho ứng dụng, áp dụng linh hoạt theo độ phức tạp của app.' : 'Full list of app publishing support services, flexibly applied depending on app complexity.'}</p>
-          </div>
-
-          <div className="service-tabs flex overflow-x-auto gap-2 pb-4 mb-4 justify-start md:justify-center">
-            {[
-              { id: 'store', vi: 'Phát hành App', en: 'App Publishing' },
-              { id: 'web', vi: 'Website', en: 'Website' },
-              { id: 'app', vi: 'Mobile App', en: 'Mobile App' },
-              { id: 'crm-ai', vi: 'CRM & AI', en: 'CRM & AI' },
-              { id: 'film', vi: 'Phim AI', en: 'AI Film' },
-              { id: 'dev', vi: 'Tài khoản Dev', en: 'Dev Account' },
-              { id: 'ads', vi: 'Growth & Ads', en: 'Growth & Ads' },
-            ].map((page) => (
-              <button key={page.id} onClick={() => setActiveServicePage(page.id)} className={`shrink-0 px-5 py-2.5 rounded-full text-[14px] font-medium transition-all ${activeServicePage === page.id ? 'bg-[#1d1d1f] text-white shadow-md' : 'bg-white text-[#5f636e] border border-[#d2d2d7]/50 hover:bg-[#f5f5f7]'}`}>
-                {lang === 'vi' ? page.vi : page.en}
-              </button>
-            ))}
-          </div>
-
-          <div className="bg-white rounded-[24px] shadow-[0_4px_24px_rgba(0,0,0,0.04)] overflow-hidden">
-            <div className="max-h-[720px] overflow-auto">
-              <table className="services-table w-full table-fixed text-left border-collapse">
-                <colgroup>
-                  <col className="w-1/3" />
-                  <col className="w-1/3" />
-                  <col className="w-1/3" />
-                </colgroup>
-                <thead className="sticky top-0 z-10 bg-[#f5f5f7] shadow-[0_1px_0_rgba(0,0,0,0.08)]">
-                  <tr className="border-b border-[#d2d2d7]/50 bg-[#f5f5f7]">
-                    <th className="px-6 py-5 text-[15px] font-medium text-[#5f636e]">{lang === 'vi' ? 'Gói dịch vụ' : 'Service package'}</th>
-                    <th className="px-6 py-5 text-[15px] font-medium text-[#5f636e]">{lang === 'vi' ? 'Nội dung chi tiết hỗ trợ' : 'What is included'}</th>
-                    <th className="px-6 py-5 text-[15px] font-medium text-[#5f636e] text-right whitespace-nowrap">{lang === 'vi' ? 'Mức giá đề xuất' : 'Suggested price'}</th>
-                  </tr>
-                </thead>
-                <tbody className={`divide-y divide-[#d2d2d7]/30 text-[15px] ${activeServicePage === 'store' ? 'animate-in fade-in slide-in-from-right-2 duration-300' : 'hidden'}`}>
-                  <tr className="hover:bg-[#f5f5f7]/30 transition-colors">
-                    <td className="px-6 py-5 font-semibold text-[#1d1d1f]">{lang === 'vi' ? 'Gói Android cơ bản' : 'Basic Android Package'}</td>
-                    <td className="px-6 py-5 text-[#5f636e] leading-relaxed">{lang === 'vi' ? 'Build file release .aab, kiểm tra package name, version, signing key, hỗ trợ upload Google Play, điền thông tin cơ bản' : 'Build .aab release file, check package name, version, signing key, support Google Play upload, fill basic info'}</td>
-                    <td className="px-6 py-5 font-semibold text-[#1d1d1f] text-right whitespace-nowrap">{lang === 'vi' ? '1.800.000 – 3.000.000đ' : '$75 – $125'}</td>
-                  </tr>
-                  <tr className="hover:bg-[#f5f5f7]/30 transition-colors">
-                    <td className="px-6 py-5 font-semibold text-[#1d1d1f]">{lang === 'vi' ? 'Gói iOS cơ bản' : 'Basic iOS Package'}</td>
-                    <td className="px-6 py-5 text-[#5f636e] leading-relaxed">{lang === 'vi' ? 'Build .ipa, cấu hình bundle id, certificate/provisioning, TestFlight/App Store Connect, hỗ trợ submit App Store' : 'Build .ipa, configure bundle id, certificate/provisioning, TestFlight/App Store Connect, support App Store submission'}</td>
-                    <td className="px-6 py-5 font-semibold text-[#1d1d1f] text-right whitespace-nowrap">{lang === 'vi' ? '1.500.000 – 3.000.000đ' : '$62 – $125'}</td>
-                  </tr>
-                  <tr className="hover:bg-[#f5f5f7]/30 transition-colors">
-                    <td className="px-6 py-5 font-semibold text-[#1d1d1f]">{lang === 'vi' ? 'Gói Android + iOS' : 'Android + iOS Package'}</td>
-                    <td className="px-6 py-5 text-[#5f636e] leading-relaxed">{lang === 'vi' ? 'Đưa app lên cả Google Play và App Store (Được tối ưu chi phí gộp, tiết kiệm hơn)' : 'Publish to both Google Play and App Store (Optimized bundled cost, more economical)'}</td>
-                    <td className="px-6 py-5 font-semibold text-[#1d1d1f] text-right whitespace-nowrap">{lang === 'vi' ? '2.500.000 – 5.000.000đ' : '$104 – $208'}</td>
-                  </tr>
-                  <tr className="hover:bg-[#f5f5f7]/30 transition-colors">
-                    <td className="px-6 py-5 font-semibold text-[#1d1d1f]">{lang === 'vi' ? 'Cung cấp 20 Tester Android (14 ngày)' : 'Provide 20 Android Testers (14 days)'}</td>
-                    <td className="px-6 py-5 text-[#5f636e] leading-relaxed">{lang === 'vi' ? 'Cung cấp đủ 20 người dùng thật tham gia test kín liên tục trong 14 ngày, báo cáo bug và đáp ứng 100% điều kiện bắt buộc của Google Play cho tài khoản cá nhân mới tạo.' : 'Provide exactly 20 real users for closed testing over 14 days, bug reporting, fully meeting Google Play requirements for new personal accounts.'}</td>
-                    <td className="px-6 py-5 font-semibold text-[#1d1d1f] text-right whitespace-nowrap">{lang === 'vi' ? '600.000đ – 800.000đ' : '$25 – $33'}</td>
-                  </tr>
-                  <tr className="hover:bg-[#f5f5f7]/30 transition-colors">
-                    <td className="px-6 py-5 font-semibold text-[#1d1d1f]">{lang === 'vi' ? 'Gói xử lý reject' : 'Rejection Handling'}</td>
-                    <td className="px-6 py-5 text-[#5f636e] leading-relaxed">{lang === 'vi' ? 'Xem lý do bị từ chối, tư vấn/sửa lỗi cấu hình, sửa mô tả, cấu hình quyền riêng tư, giải trình reviewer' : 'Review rejection reasons, consult/fix configuration errors, edit descriptions, privacy config, explain to reviewer'}</td>
-                    <td className="px-6 py-5 font-semibold text-[#1d1d1f] text-right whitespace-nowrap">{lang === 'vi' ? '500.000 – 2.000.000đ/lần' : '$21 – $83/time'}</td>
-                  </tr>
-                  <tr className="hover:bg-[#f5f5f7]/30 transition-colors">
-                    <td className="px-6 py-5 font-semibold text-[#1d1d1f]">{lang === 'vi' ? 'Gói full store listing' : 'Full Store Listing Package'}</td>
-                    <td className="px-6 py-5 text-[#5f636e] leading-relaxed">{lang === 'vi' ? 'Viết mô tả ứng dụng, soạn từ khóa, icon, thiết kế screenshot, privacy policy cơ bản, data safety/app privacy' : 'Write app descriptions, compile keywords, icon, design screenshots, basic privacy policy, data safety/app privacy'}</td>
-                    <td className="px-6 py-5 font-semibold text-[#1d1d1f] text-right whitespace-nowrap">{lang === 'vi' ? '1.500.000 – 3.500.000đ' : '$62 – $146'}</td>
-                  </tr>
-                  <tr className="hover:bg-[#f5f5f7]/30 transition-colors">
-                    <td className="px-6 py-5 font-semibold text-[#1d1d1f]">{lang === 'vi' ? 'Gói app có đăng nhập/chat/user content' : 'App with login/chat/user content'}</td>
-                    <td className="px-6 py-5 text-[#5f636e] leading-relaxed">{lang === 'vi' ? 'Cấu hình thêm bộ kiểm tra report/block/delete account, demo account, privacy policy, khai báo dữ liệu đặc thù' : 'Configure report/block/delete account flows, demo account, privacy policy, specific data declarations'}</td>
-                    <td className="px-6 py-5 font-semibold text-[#1d1d1f] text-right whitespace-nowrap">{lang === 'vi' ? '4.000.000 – 8.000.000đ' : '$167 – $333'}</td>
-                  </tr>
-                  <tr className="hover:bg-[#f5f5f7]/30 transition-colors">
-                    <td className="px-6 py-5 font-semibold text-[#1d1d1f]">{lang === 'vi' ? 'Gói app social/dating phức tạp' : 'Complex Social/Dating App'}</td>
-                    <td className="px-6 py-5 text-[#5f636e] leading-relaxed">{lang === 'vi' ? 'Kiểm tra moderation, report/block, xóa tài khoản, nội dung người dùng, quyền ảnh/camera/location, hỗ trợ kháng nghị nhiều vòng reject' : 'Check moderation, report/block, delete account, user content, photo/camera/location permissions, support multiple rejection appeals'}</td>
-                    <td className="px-6 py-5 font-semibold text-[#1d1d1f] text-right whitespace-nowrap">{lang === 'vi' ? '6.000.000 – 12.000.000đ' : '$250 – $500'}</td>
-                  </tr>
-                  <tr className="hover:bg-[#f5f5f7]/30 transition-colors">
-                    <td className="px-6 py-5 font-semibold text-[#1d1d1f]">{lang === 'vi' ? 'Bảo trì store hàng tháng' : 'Monthly Store Maintenance'}</td>
-                    <td className="px-6 py-5 text-[#5f636e] leading-relaxed">{lang === 'vi' ? 'Cập nhật version mới, thay đổi screenshot/mô tả theo đợt cập nhật, xử lý lỗi nhỏ từ review store' : 'Update new versions, change screenshots/descriptions per update, handle minor errors from store review'}</td>
-                    <td className="px-6 py-5 font-semibold text-[#1d1d1f] text-right whitespace-nowrap">{lang === 'vi' ? '1.000.000 – 3.000.000đ/tháng' : '$42 – $125/mo'}</td>
-                  </tr>
-                  
-                </tbody>
-                <tbody className={`divide-y divide-[#d2d2d7]/30 text-[15px] ${activeServicePage === 'web' ? 'animate-in fade-in slide-in-from-right-2 duration-300' : 'hidden'}`}>
-                  {/* Web Services */}
-                  <tr className="bg-[#f5f5f7]/20 hover:bg-[#f5f5f7]/50 transition-colors border-t-2 border-[#d2d2d7]/50">
-                    <td className="px-6 py-5 font-semibold text-[#1d1d1f]">{lang === 'vi' ? 'Website: Landing Page' : 'Website: Landing Page'}</td>
-                    <td className="px-6 py-5 text-[#5f636e] leading-relaxed">{lang === 'vi' ? '1 trang đơn, tối ưu chuyển đổi UI/UX cơ bản' : 'Single page, optimized conversion, basic UI/UX'}</td>
-                    <td className="px-6 py-5 font-semibold text-[#1d1d1f] text-right whitespace-nowrap">{lang === 'vi' ? '2.500.000đ – 5.500.000đ' : '$104 – $229'}</td>
-                  </tr>
-                  <tr className="bg-[#f5f5f7]/20 hover:bg-[#f5f5f7]/50 transition-colors">
-                    <td className="px-6 py-5 font-semibold text-[#1d1d1f]">{lang === 'vi' ? 'Website: Doanh Nghiệp' : 'Website: Corporate'}</td>
-                    <td className="px-6 py-5 text-[#5f636e] leading-relaxed">{lang === 'vi' ? 'Tối đa 5 trang, chuẩn SEO, Admin quản lý cơ bản' : 'Max 5 pages, SEO optimized, basic Admin panel'}</td>
-                    <td className="px-6 py-5 font-semibold text-[#1d1d1f] text-right whitespace-nowrap">{lang === 'vi' ? '7.000.000đ – 12.000.000đ' : '$291 – $500'}</td>
-                  </tr>
-                  <tr className="bg-[#f5f5f7]/20 hover:bg-[#f5f5f7]/50 transition-colors">
-                    <td className="px-6 py-5 font-semibold text-[#1d1d1f]">{lang === 'vi' ? 'Website: Thương Mại Điện Tử' : 'Website: E-commerce'}</td>
-                    <td className="px-6 py-5 text-[#5f636e] leading-relaxed">{lang === 'vi' ? 'Có giỏ hàng, thanh toán online, quản lý đơn hàng & kho' : 'Shopping cart, online payment, order & inventory mgmt'}</td>
-                    <td className="px-6 py-5 font-semibold text-[#1d1d1f] text-right whitespace-nowrap">{lang === 'vi' ? '18.000.000đ – 25.000.000đ' : '$750 – $1,041'}</td>
-                  </tr>
-                  <tr className="bg-[#f5f5f7]/20 hover:bg-[#f5f5f7]/50 transition-colors">
-                    <td className="px-6 py-5 font-semibold text-[#1d1d1f]">{lang === 'vi' ? 'Website: Hệ Thống Custom' : 'Website: Custom System'}</td>
-                    <td className="px-6 py-5 text-[#5f636e] leading-relaxed">{lang === 'vi' ? 'Code tay 100% dựa trên yêu cầu đặc thù và luồng nghiệp vụ riêng' : '100% hand-coded based on specific requirements and custom logic'}</td>
-                    <td className="px-6 py-5 font-semibold text-[#1d1d1f] text-right whitespace-nowrap">{lang === 'vi' ? '30.000.000đ – 50.000.000đ' : '$1,250 – $2,083'}</td>
-                  </tr>
-
-                </tbody>
-                <tbody className={`divide-y divide-[#d2d2d7]/30 text-[15px] ${activeServicePage === 'app' ? 'animate-in fade-in slide-in-from-right-2 duration-300' : 'hidden'}`}>
-                  {/* App Services */}
-                  <tr className="bg-[#f5f5f7]/20 hover:bg-[#f5f5f7]/50 transition-colors border-t-2 border-[#d2d2d7]/50">
-                    <td className="px-6 py-5 font-semibold text-[#1d1d1f]">{lang === 'vi' ? 'Mobile App: Bán Hàng/Booking' : 'Mobile App: Shop/Booking'}</td>
-                    <td className="px-6 py-5 text-[#5f636e] leading-relaxed">{lang === 'vi' ? 'App đa nền tảng (Flutter/RN), có Login, giỏ hàng/đặt lịch, Admin Panel' : 'Cross-platform app, Login, cart/booking, Admin Panel'}</td>
-                    <td className="px-6 py-5 font-semibold text-[#1d1d1f] text-right whitespace-nowrap">{lang === 'vi' ? '20.000.000đ – 35.000.000đ' : '$833 – $1,458'}</td>
-                  </tr>
-                  <tr className="bg-[#f5f5f7]/20 hover:bg-[#f5f5f7]/50 transition-colors">
-                    <td className="px-6 py-5 font-semibold text-[#1d1d1f]">{lang === 'vi' ? 'Mobile App: MXH/Ví Điện Tử' : 'Mobile App: Social/Wallet'}</td>
-                    <td className="px-6 py-5 text-[#5f636e] leading-relaxed">{lang === 'vi' ? 'Real-time chat, nạp/rút tiền, bảo mật đa lớp, xử lý dữ liệu lớn' : 'Real-time chat, deposit/withdraw, multi-layer security, big data'}</td>
-                    <td className="px-6 py-5 font-semibold text-[#1d1d1f] text-right whitespace-nowrap">{lang === 'vi' ? '40.000.000đ – 60.000.000đ' : '$1,666 – $2,500'}</td>
-                  </tr>
-                  <tr className="bg-[#f5f5f7]/20 hover:bg-[#f5f5f7]/50 transition-colors">
-                    <td className="px-6 py-5 font-semibold text-[#1d1d1f]">{lang === 'vi' ? 'Mobile App: Quản Trị Nội Bộ' : 'Mobile App: Internal Mgmt'}</td>
-                    <td className="px-6 py-5 text-[#5f636e] leading-relaxed">{lang === 'vi' ? 'Quản lý kho bãi, nhân sự, dự án, kết nối thiết bị chuyên dụng, chấm công' : 'Inventory, HR, project mgmt, custom device integration, attendance'}</td>
-                    <td className="px-6 py-5 font-semibold text-[#1d1d1f] text-right whitespace-nowrap">{lang === 'vi' ? '30.000.000đ – 50.000.000đ' : '$1,250 – $2,083'}</td>
-                  </tr>
-
-                </tbody>
-                <tbody className={`divide-y divide-[#d2d2d7]/30 text-[15px] ${activeServicePage === 'crm-ai' ? 'animate-in fade-in slide-in-from-right-2 duration-300' : 'hidden'}`}>
-                  {/* CRM Services */}
-                  <tr className="bg-[#f5f5f7]/20 hover:bg-[#f5f5f7]/50 transition-colors border-t-2 border-[#d2d2d7]/50">
-                    <td className="px-6 py-5 font-semibold text-[#1d1d1f]">{lang === 'vi' ? 'CRM Quản Lý Bán Hàng' : 'Sales CRM'}</td>
-                    <td className="px-6 py-5 text-[#5f636e] leading-relaxed">{lang === 'vi' ? 'Quản lý tệp khách hàng (Lead), lịch sử chăm sóc, hợp đồng, báo cáo doanh thu' : 'Lead mgmt, interaction history, contracts, revenue reports'}</td>
-                    <td className="px-6 py-5 font-semibold text-[#1d1d1f] text-right whitespace-nowrap">{lang === 'vi' ? '15.000.000đ – 25.000.000đ' : '$625 – $1,041'}</td>
-                  </tr>
-                  <tr className="bg-[#f5f5f7]/20 hover:bg-[#f5f5f7]/50 transition-colors">
-                    <td className="px-6 py-5 font-semibold text-[#1d1d1f]">{lang === 'vi' ? 'ERP Mini Đa Nền Tảng' : 'Multi-platform Mini ERP'}</td>
-                    <td className="px-6 py-5 text-[#5f636e] leading-relaxed">{lang === 'vi' ? 'Website Admin + Mobile App cho nhân viên: Quản trị xuyên suốt Sales, HR, Kế toán, Kho' : 'Admin Web + Employee App: Integrated Sales, HR, Accounting, Inventory'}</td>
-                    <td className="px-6 py-5 font-semibold text-[#1d1d1f] text-right whitespace-nowrap">{lang === 'vi' ? '35.000.000đ – 70.000.000đ' : '$1,458 – $2,916'}</td>
-                  </tr>
-
-                </tbody>
-                <tbody className={`divide-y divide-[#d2d2d7]/30 text-[15px] ${activeServicePage === 'crm-ai' ? 'animate-in fade-in slide-in-from-right-2 duration-300' : 'hidden'}`}>
-                  {/* AI Services */}
-                  <tr className="bg-[#f5f5f7]/20 hover:bg-[#f5f5f7]/50 transition-colors border-t-2 border-[#d2d2d7]/50">
-                    <td className="px-6 py-5 font-semibold text-[#1d1d1f]">{lang === 'vi' ? 'Tư vấn & Triển khai AI cho Doanh nghiệp' : 'Enterprise AI Consulting & Implementation'}</td>
-                    <td className="px-6 py-5 text-[#5f636e] leading-relaxed">{lang === 'vi' ? 'Khảo sát nghiệp vụ, xác định bài toán AI ưu tiên, thiết kế lộ trình triển khai, tích hợp chatbot/trợ lý AI và tự động hóa quy trình vào hệ thống hiện có.' : 'Assess operations, prioritize AI use cases, design an implementation roadmap, and integrate AI assistants, chatbots, and workflow automation with existing systems.'}</td>
-                    <td className="px-6 py-5 font-semibold text-[#1d1d1f] text-right whitespace-nowrap">{lang === 'vi' ? '20.000.000đ – 35.000.000đ' : '$833 – $1,458'}</td>
-                  </tr>
-
-                </tbody>
-                <tbody className={`divide-y divide-[#d2d2d7]/30 text-[15px] ${activeServicePage === 'film' ? 'animate-in fade-in slide-in-from-right-2 duration-300' : 'hidden'}`}>
-                  {/* AI Film Production */}
-                  {[
-                    { vi: 'Kịch bản & Phân cảnh AI', en: 'AI Script & Storyboard', detailVi: 'Logline, kịch bản (1 tập hoặc TVC), shot list, storyboard từng cảnh và bảng tạo hình nhân vật chính.', detailEn: 'Logline, script (single episode or ad), shot list, scene-by-scene storyboard and main character sheets.', priceVi: '2.500.000đ – 5.000.000đ', priceEn: '$104 – $208' },
-                    { vi: 'TVC / Video quảng cáo AI (15–60 giây)', en: 'AI Ad Spot (15–60 seconds)', detailVi: 'Video quảng cáo sản phẩm/thương hiệu: kịch bản, hình ảnh sản phẩm và nhân vật, dựng, nhạc nền, chữ và logo; bàn giao cả bản 9:16 hoặc 16:9.', detailEn: 'Product/brand ad: script, product and character visuals, edit, music, titles and logo; delivered in 9:16 or 16:9.', priceVi: '4.500.000đ – 9.000.000đ', priceEn: '$188 – $375' },
-                    { vi: 'Phim ngắn AI kể chuyện (1 tập, 2–3 phút)', en: 'AI Short Film (1 episode, 2–3 min)', detailVi: 'Trọn gói từ kịch bản đến bản dựng: nhân vật nhất quán qua mọi cảnh, chuyển động camera, lồng tiếng tiếng Việt, nhạc nền và phụ đề.', detailEn: 'Script to final cut: characters consistent across shots, camera movement, Vietnamese voice-over, music and subtitles.', priceVi: '7.500.000đ – 15.000.000đ', priceEn: '$313 – $625' },
-                    { vi: 'MV / Video âm nhạc AI (3–4 phút)', en: 'AI Music Video (3–4 min)', detailVi: 'Phân cảnh theo lời và nhịp bài hát, dựng khớp beat, hiệu ứng chuyển cảnh và chỉnh màu điện ảnh.', detailEn: 'Storyboard following lyrics and tempo, beat-matched edit, transitions and cinematic grading.', priceVi: '9.000.000đ – 18.000.000đ', priceEn: '$375 – $750' },
-                    { vi: 'Short Drama AI – Trọn gói 10 tập', en: 'AI Short Drama – 10-Episode Package', detailVi: '10 tập 1–2 phút khung dọc 9:16 cho TikTok/Reels/app phim ngắn: kịch bản phân tập có móc câu cuối tập, dàn nhân vật, lồng tiếng, poster và thumbnail.', detailEn: '10 vertical 9:16 episodes of 1–2 min for TikTok/Reels/short-drama apps: cliffhanger episode scripts, cast design, voice-over, poster and thumbnails.', priceVi: '45.000.000đ – 80.000.000đ', priceEn: '$1,875 – $3,333' },
-                    { vi: 'Lồng tiếng / Thuyết minh tiếng Việt', en: 'Vietnamese Voice-over / Narration', detailVi: 'Giọng đọc AI tiếng Việt tự nhiên, phân vai nhiều nhân vật, khớp khẩu hình cơ bản (tính theo mỗi 5 phút thành phẩm).', detailEn: 'Natural Vietnamese AI voices, multiple roles, basic lip-sync (per 5 minutes of finished video).', priceVi: '800.000đ – 1.500.000đ', priceEn: '$33 – $63' },
-                    { vi: 'Poster phim / Key visual', en: 'Film Poster / Key Visual', detailVi: 'Thiết kế poster dọc và bản ngang làm thumbnail, đồng bộ nhận diện với phim.', detailEn: 'Vertical poster plus a landscape thumbnail, matched to the film identity.', priceVi: '800.000đ – 2.000.000đ/mẫu', priceEn: '$33 – $83/design' },
-                  ].map(service => (
-                    <tr key={service.vi} className="bg-[#f5f5f7]/20 hover:bg-[#f5f5f7]/50 transition-colors first:border-t-2 first:border-[#d2d2d7]/50">
-                      <td className="px-6 py-5 font-semibold text-[#1d1d1f]">{lang === 'vi' ? service.vi : service.en}</td>
-                      <td className="px-6 py-5 text-[#5f636e] leading-relaxed">{lang === 'vi' ? service.detailVi : service.detailEn}</td>
-                      <td className="px-6 py-5 font-semibold text-[#1d1d1f] text-right whitespace-nowrap">{lang === 'vi' ? service.priceVi : service.priceEn}</td>
-                    </tr>
-                  ))}
-                  <tr className="bg-[#fdf2f8]">
-                    <td colSpan={3} className="px-6 py-4 text-[13px] text-[#831843] leading-relaxed">{lang === 'vi' ? 'Lưu ý: Mỗi gói gồm 2 vòng chỉnh sửa và bàn giao MP4 1080p. Giá chưa gồm bản quyền nhạc thương mại, diễn viên/giọng đọc người thật và credit model AI cao cấp theo yêu cầu riêng. Thời gian: TVC 3–5 ngày, phim 1 tập 5–7 ngày, series 10 tập 2–4 tuần.' : 'Note: Every package includes 2 revision rounds and 1080p MP4 delivery. Prices exclude commercial music licensing, real actors/voice talent and premium AI model credits requested separately. Timeline: ad spot 3–5 days, single episode 5–7 days, 10-episode series 2–4 weeks.'}</td>
-                  </tr>
-                </tbody>
-                <tbody className={`divide-y divide-[#d2d2d7]/30 text-[15px] ${activeServicePage === 'dev' ? 'animate-in fade-in slide-in-from-right-2 duration-300' : 'hidden'}`}>
-                  {/* Developer Account Registration */}
-                  {[
-                    { vi: 'Đăng ký Android – tài khoản cá nhân', en: 'Android Registration – Individual Account', detailVi: 'Hỗ trợ đăng ký và cấu hình tài khoản Google Play Console cá nhân.', detailEn: 'Registration and configuration support for an individual Google Play Console account.', priceVi: '1.500.000đ – 2.700.000đ', priceEn: '$62 – $112' },
-                    { vi: 'Đăng ký Android – tài khoản doanh nghiệp', en: 'Android Registration – Organization Account', detailVi: 'Hỗ trợ đăng ký tài khoản Google Play Console cho doanh nghiệp/tổ chức.', detailEn: 'Registration support for a business or organization Google Play Console account.', priceVi: '2.500.000đ – 4.500.000đ', priceEn: '$104 – $188' },
-                    { vi: 'Đăng ký iOS – tài khoản cá nhân', en: 'iOS Registration – Individual Account', detailVi: 'Hỗ trợ đăng ký tài khoản Apple Developer cá nhân.', detailEn: 'Registration support for an individual Apple Developer account.', priceVi: '2.500.000đ – 4.500.000đ', priceEn: '$104 – $188' },
-                    { vi: 'Đăng ký iOS – tài khoản doanh nghiệp', en: 'iOS Registration – Organization Account', detailVi: 'Hỗ trợ chuẩn bị và đăng ký tài khoản Apple Developer doanh nghiệp.', detailEn: 'Preparation and registration support for an organization Apple Developer account.', priceVi: '3.500.000đ – 6.300.000đ', priceEn: '$146 – $263' },
-                    { vi: 'Đăng ký Android + iOS – tài khoản cá nhân', en: 'Android + iOS Registration – Individual Accounts', detailVi: 'Đăng ký đồng thời tài khoản Google Play Console và Apple Developer cá nhân.', detailEn: 'Combined registration for individual Google Play Console and Apple Developer accounts.', priceVi: '4.000.000đ – 7.200.000đ', priceEn: '$167 – $300' },
-                    { vi: 'Đăng ký Android + iOS – tài khoản doanh nghiệp', en: 'Android + iOS Registration – Organization Accounts', detailVi: 'Đăng ký đồng thời tài khoản Google Play Console và Apple Developer cho doanh nghiệp.', detailEn: 'Combined registration for organization Google Play Console and Apple Developer accounts.', priceVi: '5.500.000đ – 9.900.000đ', priceEn: '$229 – $413' },
-                    { vi: 'Hỗ trợ mã D-U-N-S', en: 'D-U-N-S Number Support', detailVi: 'Hỗ trợ chuẩn bị thông tin và làm hồ sơ xin mã D-U-N-S cho doanh nghiệp.', detailEn: 'Support for preparing information and applying for a business D-U-N-S number.', priceVi: '1.500.000đ – 2.700.000đ', priceEn: '$62 – $112' },
-                    { vi: 'Website doanh nghiệp phục vụ đăng ký tài khoản Dev', en: 'Business Website for Developer Account Registration', detailVi: 'Xây dựng website doanh nghiệp cơ bản phục vụ riêng cho hồ sơ đăng ký tài khoản Dev doanh nghiệp.', detailEn: 'Basic business website development specifically for an organization developer-account registration profile.', priceVi: '3.000.000đ – 5.400.000đ', priceEn: '$125 – $225' },
-                    { vi: 'Email doanh nghiệp', en: 'Business Email', detailVi: 'Thiết lập email theo tên miền doanh nghiệp phục vụ xác minh hồ sơ.', detailEn: 'Business-domain email setup for profile verification.', priceVi: '500.000đ – 900.000đ', priceEn: '$21 – $38' },
-                  ].map(service => (
-                    <tr key={service.vi} className="bg-[#f5f5f7]/20 hover:bg-[#f5f5f7]/50 transition-colors first:border-t-2 first:border-[#d2d2d7]/50">
-                      <td className="px-6 py-5 font-semibold text-[#1d1d1f]">{lang === 'vi' ? service.vi : service.en}</td>
-                      <td className="px-6 py-5 text-[#5f636e] leading-relaxed">{lang === 'vi' ? service.detailVi : service.detailEn}</td>
-                      <td className="px-6 py-5 font-semibold text-[#1d1d1f] text-right whitespace-nowrap">{lang === 'vi' ? service.priceVi : service.priceEn}</td>
-                    </tr>
-                  ))}
-
-                </tbody>
-                <tbody className={`divide-y divide-[#d2d2d7]/30 text-[15px] ${activeServicePage === 'ads' ? 'animate-in fade-in slide-in-from-right-2 duration-300' : 'hidden'}`}>
-                  {/* App Growth & Ads */}
-                  {[
-                    { vi: 'App Growth & Ads – Starter', en: 'App Growth & Ads – Starter', detailVi: 'Meta Ads hoặc TikTok Ads; thiết lập tài khoản và campaign App Install; nghiên cứu khách hàng, A/B test, tối ưu CPC/CTR/CPI; theo dõi hàng tuần, báo cáo tháng; tối đa 3 campaign. Ngân sách ads đề xuất từ 5.000.000đ/tháng.', detailEn: 'Meta Ads or TikTok Ads; App Install campaign setup, audience research, A/B testing, CPC/CTR/CPI optimization, weekly optimization, monthly reporting, and up to 3 active campaigns. Suggested ad spend from $208/month.', priceVi: '2.490.000đ/tháng', priceEn: '$104/month' },
-                    { vi: 'App Growth & Ads – Growth', en: 'App Growth & Ads – Growth', detailVi: 'Meta Ads + TikTok Ads; App Install, Conversion/Registration, Retargeting, Custom/Lookalike Audience; 6 creative/video ads mỗi tháng; tối ưu CPI/CPA và báo cáo tăng trưởng tháng. Ngân sách ads đề xuất 10.000.000đ – 30.000.000đ/tháng.', detailEn: 'Meta Ads + TikTok Ads; App Install, Conversion/Registration, retargeting, Custom/Lookalike Audiences, 6 creatives/videos per month, CPI/CPA optimization, and monthly growth reporting. Suggested ad spend $417–$1,250/month.', priceVi: '4.490.000đ/tháng', priceEn: '$187/month' },
-                    { vi: 'App Growth & Ads – Scale', en: 'App Growth & Ads – Scale', detailVi: 'Chiến lược User Acquisition; campaign Install/Register/Active User; retargeting nâng cao; 10–15 creative/video ads mỗi tháng; theo dõi CPI/CPA/ROAS, phân tích funnel, scale campaign hiệu quả và tư vấn chiến lược. Ngân sách ads đề xuất từ 30.000.000đ/tháng.', detailEn: 'User Acquisition strategy; Install/Register/Active User campaigns, advanced retargeting, 10–15 creatives/videos per month, CPI/CPA/ROAS tracking, funnel analysis, campaign scaling, and strategy consulting. Suggested ad spend from $1,250/month.', priceVi: '7.900.000đ/tháng', priceEn: '$329/month' },
-                    { vi: 'App Growth & Ads – Setup Only', en: 'App Growth & Ads – Setup Only', detailVi: 'Setup Meta Ads, TikTok Ads, kết nối ứng dụng, campaign ban đầu, audience và tracking cơ bản; bàn giao cấu hình để khách tự vận hành.', detailEn: 'Meta Ads and TikTok Ads setup, app connection, initial campaign, basic audiences and tracking, plus configuration handover for self-management.', priceVi: '1.490.000đ/lần', priceEn: '$62/one-time' },
-                    { vi: 'App Growth & Ads – Growth 3 Tháng', en: 'App Growth & Ads – Growth 3 Months', detailVi: 'Gói Growth trong 3 tháng; tiết kiệm 1.570.000đ so với thanh toán hàng tháng.', detailEn: 'Three-month Growth package; saves $65 compared with monthly payment.', priceVi: '11.900.000đ', priceEn: '$496' },
-                    { vi: 'App Growth & Ads – Scale 3 Tháng', en: 'App Growth & Ads – Scale 3 Months', detailVi: 'Gói Scale trong 3 tháng; tiết kiệm 1.800.000đ so với thanh toán hàng tháng.', detailEn: 'Three-month Scale package; saves $75 compared with monthly payment.', priceVi: '21.900.000đ', priceEn: '$913' },
-                  ].map(service => (
-                    <tr key={service.vi} className="bg-[#f5f5f7]/20 hover:bg-[#f5f5f7]/50 transition-colors">
-                      <td className="px-6 py-5 font-semibold text-[#1d1d1f]">{service.vi}</td>
-                      <td className="px-6 py-5 text-[#5f636e] leading-relaxed">{lang === 'vi' ? service.detailVi : service.detailEn}</td>
-                      <td className="px-6 py-5 font-semibold text-[#1d1d1f] text-right whitespace-nowrap">{lang === 'vi' ? service.priceVi : service.priceEn}</td>
-                    </tr>
-                  ))}
-                  <tr className="bg-[#fff8e6]">
-                    <td colSpan={3} className="px-6 py-4 text-[13px] text-[#6b5a2c] leading-relaxed">{lang === 'vi' ? 'Lưu ý: Ngân sách quảng cáo được khách hàng thanh toán riêng cho Meta/TikTok và không nằm trong phí dịch vụ StorePublish. StorePublish không cam kết số lượt cài đặt cố định; hiệu quả phụ thuộc vào sản phẩm, nội dung, thị trường, ngân sách và dữ liệu thực tế.' : 'Note: Advertising spend is paid separately by the client to Meta/TikTok and is not included in the StorePublish service fee. StorePublish does not guarantee a fixed number of installs; results depend on the product, creative, market, budget, and real-world data.'}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      </section>
-
+      {/* Chi tiết toàn bộ dịch vụ: nội dung và giá nằm trong lower/services.ts */}
+      <ServicesStage
+        lang={lang}
+        title={lang === 'vi' ? 'Chi tiết *toàn bộ dịch vụ*' : 'Every service *in detail*'}
+        lead={lang === 'vi' ? 'Danh sách đầy đủ tất cả các dịch vụ hỗ trợ đưa ứng dụng lên các kho ứng dụng, áp dụng linh hoạt theo độ phức tạp của app.' : 'Full list of app publishing support services, flexibly applied depending on app complexity.'}
+      />
 
       {/* StorePublish Section */}
       <section id="about" data-reveal className="py-24 bg-[#f5f5f7] border-t border-[#d2d2d7]/50 overflow-hidden">
@@ -1754,15 +1521,17 @@ export default function Home() {
         </div>
       </section>
 
+      <Finale lang={lang} title={[t.hero_title_1, t.hero_title_2]} />
+
       {/* Footer */}
       <footer id="contact" className="py-16 bg-white text-[#1d1d1f] border-t border-[#d2d2d7]/50">
         <div className="max-w-6xl mx-auto px-4 md:px-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-12 mb-12">
-            <div>
+            <div data-reveal-item>
               <h2 className="text-4xl font-semibold tracking-tight mb-4 text-[#16171a]">StorePublish</h2>
               <p className="text-[#5f636e] max-w-sm text-[15px]">{lang === 'vi' ? 'Giải pháp trọn gói đưa ứng dụng lên App Store và Google Play.' : 'End-to-end solution for publishing apps to the App Store and Google Play.'}</p>
             </div>
-            <div className="grid grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] gap-5 sm:gap-8">
+            <div data-reveal-item style={{ animationDelay: '140ms' }} className="grid grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] gap-5 sm:gap-8">
               <div>
                 <h3 className="text-[17px] font-semibold tracking-tight mb-6 text-[#16171a]">
                   {lang === 'vi' ? 'Liên hệ' : 'Contact'}

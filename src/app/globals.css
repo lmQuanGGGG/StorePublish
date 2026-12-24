@@ -154,12 +154,3 @@ h1 em, h2 em {
 @media (max-width: 700px) {
     .section-title { text-wrap: wrap; }
 }
-
-/* Bảng dịch vụ trên điện thoại: mỗi dịch vụ xếp thành một khối (tên, nội dung, giá) để giá không bị cắt. */
-@media (max-width: 700px) {
-    .services-table, .services-table tbody, .services-table tr, .services-table td { display: block; width: 100%; }
-    .services-table colgroup, .services-table thead, .services-table tbody.hidden { display: none; }
-    .services-table tr { padding: 20px 24px; }
-    .services-table td { padding: 0; text-align: left; white-space: normal; }
-    .services-table td + td { margin-top: 6px; }
-}

@@ -14,7 +14,7 @@ declare global {
 
 // Cuộn mượt Lenis, cùng cấu hình với portfolio-quang (src/components/motion/SmoothScroll.tsx).
 // Khác portfolio: anchors theo scroll-margin của từng khu (giống cuộn gốc của trang) và
-// allowNestedScroll để bảng dịch vụ, ô báo giá, khung tổng kết vẫn cuộn bên trong như cũ.
+// allowNestedScroll để ô báo giá, khung tổng kết vẫn cuộn bên trong như cũ.
 export default function SmoothScroll() {
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
