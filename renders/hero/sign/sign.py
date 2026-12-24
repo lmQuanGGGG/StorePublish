@@ -1,5 +1,6 @@
 """Headline as a real lit sign in front of the shop: letters are built and lit in Blender, then laid into the photo.
-    python renders/hero/sign/sign.py vi|en [scale 2] [samples 48] [out.webp]
+    python renders/hero/sign/sign.py vi|en|vi-tall|en-tall [scale 2] [samples 48] [out.webp]
+-tall is the upright picture for phones: the first line is broken in two and stacked.
 Camera, step height and paving were measured from public/storepublish-office.png (1448 x 1086)."""
 import tempfile
 import bpy, sys, os, json, math, time, re, numpy as np
@@ -7,7 +8,7 @@ from mathutils import Matrix, Vector
 HERE=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,os.path.dirname(HERE))
 _a=sys.argv; sys.argv=['x']; import scene as s; sys.argv=_a
 B=os.path.join(os.path.dirname(HERE),'fonts','mona-sans','mona-sans-')
-LANG=sys.argv[1] if len(sys.argv)>1 else 'vi'; K=float(sys.argv[2]) if len(sys.argv)>2 else 2; SM=int(sys.argv[3]) if len(sys.argv)>3 else 48
+LANG=sys.argv[1] if len(sys.argv)>1 else 'vi'; TALL=LANG.endswith('-tall'); YTOP=470 if TALL else 660; K=float(sys.argv[2]) if len(sys.argv)>2 else 2; SM=int(sys.argv[3]) if len(sys.argv)>3 else 48
 OUT=sys.argv[4] if len(sys.argv)>4 else os.path.join(HERE,f'sign-{LANG}.webp'); PUB=os.path.join(HERE,'..','..','..','public','storepublish-office.png'); TMP=tempfile.mkdtemp()
 W0,H0=1448,1086; F=1200.0; HOR=642.0; EYE=1.35
 def ground(x,y,z=0.0):
@@ -58,7 +59,7 @@ def row(txt,pos,wght,cap,a0,b0,z0,deep,mats,wdth=115,face=2.4):
     return obs,end
 
 # ---- scene
-A=json.load(open(os.path.join(HERE,'letters.json'))); P1,P2=A[:2] if LANG=='vi' else A[2:]; T1=''.join(c for c,_ in P1); T2=''.join(c for c,_ in P2)
+A=json.load(open(os.path.join(HERE,'letters.json'))); P1,P2=A[:2] if LANG[:2]=='vi' else A[2:]; T1=''.join(c for c,_ in P1); T2=''.join(c for c,_ in P2)
 bpy.ops.wm.read_factory_settings(use_empty=True); sc=bpy.context.scene; sc.render.engine='CYCLES'; c=sc.cycles
 c.device='CPU'; c.samples=SM; c.use_adaptive_sampling=True; c.adaptive_threshold=.02; c.use_denoising=True; c.denoiser='OPENIMAGEDENOISE'; c.max_bounces=5; c.sample_clamp_indirect=4; c.caustics_reflective=False
 sc.view_settings.view_transform='Standard'; sc.render.film_transparent=True; sc.render.use_compositing=False
@@ -80,9 +81,22 @@ def bar(a0,a1,b,z,th,dp):
     q=[at(a,bb,zz) for zz in (z,z+th) for a,bb in ((a0,b),(a1,b),(a1,b+dp),(a0,b+dp))]
     ob=s.mesh_ob('bar',[tuple(v) for v in q],[(0,3,2,1),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)],[black]); O.append(ob)
 # first line on a low black plinth, second line on the edge of the landing: tails of p, g, y hang in front of the stone
-zp=.235; o,cap,a0,e=place(P1,T1,700,115,578,1206,.66,zp,.15); O+=o
-o,cap2,a2,e2=place(P2,T2,700,115,604,1096,-.03,0,.07); O+=o
-bar(a0-1.2,a0+e+.10,.695,0,zp-.004,.30)
+if not TALL:
+    zp=.235; o,cap,a0,e=place(P1,T1,700,115,578,1206,.66,zp,.15); O+=o
+    o,cap2,a2,e2=place(P2,T2,700,115,604,1096,-.03,0,.07); O+=o
+    bar(a0-1.2,a0+e+.10,.695,0,zp-.004,.30)
+else:
+    cut=max(i for i,(c,_) in enumerate(P1) if c==' ' and i<len(P1)*.62)
+    off=P1[cut+1][1]; X,Y=P1[:cut],[(c,x-off) for c,x in P1[cut+1:]]; tx,ty=(''.join(c for c,_ in q) for q in (X,Y))
+    zp=.235; b=.66; long=X if len(X)>len(Y) else Y
+    o,cap,a0,e=place(long,''.join(c for c,_ in long),700,115,562,1000,b,zp,.15)
+    for q in o: bpy.data.objects.remove(q)
+    z2=zp+cap*1.32
+    o,e1=row(tx,X,700,cap,a0,b,z2,.15,[black,face],115); O+=o
+    o,e2=row(ty,Y,700,cap,a0,b,zp,.15,[black,face],115); O+=o
+    o,cap2,a2,_=place(P2,T2,700,115,592,1000,-.03,0,.06); O+=o
+    m=max(e1,e2); bar(a0-1.2,a0+m+.10,b+.035,0,zp-.004,.30); bar(a0-.02,a0+m+.02,b+.05,z2-.05,.045,.09)
+    for t in (.06,.5,.94): bar(a0+m*t-.02,a0+m*t+.02,b+.16,zp,z2-zp,.05)
 # stand-ins for the real ground, only to catch light, shadow and reflection
 prox=s.simple('stone',(.36,.33,.30),.38,0,.5); slate=s.simple('slate',(.10,.10,.11),.42,0,.5)
 def quad(n,a,m): return s.mesh_ob(n,[tuple(v) for v in a],[(0,1,2,3)],[m])
@@ -97,7 +111,7 @@ for px,z in ((662,2.95),(992,2.95),(1156,2.95)):
 wd=bpy.data.worlds.new('w'); sc.world=wd; wd.use_nodes=True; wd.node_tree.nodes['Background'].inputs[0].default_value=(.05,.085,.16,1); wd.node_tree.nodes['Background'].inputs[1].default_value=.55
 cd=bpy.data.cameras.new('c'); cam=sc.camera=s.link(bpy.data.objects.new('c',cd)); cd.sensor_fit='HORIZONTAL'; cd.sensor_width=36; cd.lens=F/W0*36; cd.shift_y=(HOR-H0/2)/W0; cam.location=(0,0,EYE); cam.rotation_euler=(math.pi/2,0,0)
 def shoot(n):
-    r=sc.render; r.use_border=True; r.use_crop_to_border=False; r.border_min_x,r.border_max_x,r.border_min_y,r.border_max_y=.2,.9,0,1-660/H0; r.resolution_x,r.resolution_y=int(W0*K),int(H0*K); r.image_settings.file_format='OPEN_EXR'; r.image_settings.color_mode='RGBA'; r.image_settings.color_depth='16'; r.filepath=f'{TMP}/{n}.exr'; t0=time.time(); bpy.ops.render.render(write_still=True); print(n,round(time.time()-t0,1),flush=True)
+    r=sc.render; r.use_border=True; r.use_crop_to_border=False; r.border_min_x,r.border_max_x,r.border_min_y,r.border_max_y=.2,.75 if TALL else .9,0,1-YTOP/H0; r.resolution_x,r.resolution_y=int(W0*K),int(H0*K); r.image_settings.file_format='OPEN_EXR'; r.image_settings.color_mode='RGBA'; r.image_settings.color_depth='16'; r.filepath=f'{TMP}/{n}.exr'; t0=time.time(); bpy.ops.render.render(write_still=True); print(n,round(time.time()-t0,1),flush=True)
 for o in O: o.hide_render=True
 shoot('clean')
 for o in O: o.hide_render=False; o.visible_camera=False
@@ -135,7 +149,7 @@ m=blur(m,.45)[...,None]
 ground=np.zeros((h,w),np.float32)
 pts=[(300,1086),(300,905),(545,886),(1045,806),(1130,806),(1240,818),(1262,850),(1262,870),(985,960),(1010,1086)]
 im=Image.new('L',(w,h),0); ImageDraw.Draw(im).polygon([(x*k,y*k) for x,y in pts],fill=255); ground=blur(np.asarray(im)/255.,3)
-cl[:int(662*k)]=li[:int(662*k)]=1; ratio=np.clip((li[...,:3]+.004)/(cl[...,:3]+.004),.12,5); ratio=1+(ratio-1)*ground[...,None]*(1-np.clip((m-.35)/.65,0,1))
+cl[:int((YTOP+2)*k)]=li[:int((YTOP+2)*k)]=1; ratio=np.clip((li[...,:3]+.004)/(cl[...,:3]+.004),.12,5); ratio=1+(ratio-1)*ground[...,None]*(1-np.clip((m-.35)/.65,0,1))
 base=pl.copy()
 # the room behind is turned down a little so the letters are the brightest thing below the sign
 im=Image.new('L',(w,h),0); ImageDraw.Draw(im).polygon([(x*k,y*k) for x,y in [(172,300),(1050,462),(1050,812),(540,892),(172,960)]],fill=255); win=blur(np.asarray(im)/255.,2)[...,None]
@@ -146,4 +160,4 @@ le=blur(le,.32); a=np.clip(le[...,3:],0,1)*(1-m); lc=le[...,:3]*(1-m)
 out=base*ratio*(1-a)+lc
 glow=blur(np.clip(lc-.35,0,None),5)*.08+blur(np.clip(lc-.35,0,None),30)*.07
 out=out+glow*(1-a*.6)
-im=Image.fromarray((np.clip(de(np.clip(out,0,1)),0,1)*255+.5).astype(np.uint8)); im.save(OUT,quality=90,method=6); print('saved',OUT,im.size)
+im=Image.fromarray((np.clip(de(np.clip(out,0,1)),0,1)*255+.5).astype(np.uint8)); im=im.crop([int(v*k) for v in (468,186,1040,1046)]) if TALL else im; im.save(OUT,quality=90,method=6); print('saved',OUT,im.size)

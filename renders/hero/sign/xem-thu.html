@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StorePublish xem thử</title>
+<meta name="claude:search" content="Trang xem thử phần mở đầu và mục phim của website StorePublish. Phần mở đầu là mặt tiền cửa tiệm buổi tối, tiêu đề là biển chữ đèn đứng trên bậc thềm, có nút đổi tiếng Việt và tiếng Anh. Bên dưới là ba tấm poster phim, chạm vào để xem đoạn ngắn không tiếng. Nền tối, kiểu trang giới thiệu dịch vụ.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@75..125,200..900&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#070a0f;--ink:#f2f4f7;--soft:#a9b2be;--warm:#e9c892}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Mona Sans",system-ui,sans-serif;overflow-x:clip}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+a,button{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--warm);outline-offset:3px}
+
+/* the photo is anchored by its lower part, so both lines of the sign always stay in view */
+.hero{position:relative;height:100svh;min-height:520px;overflow:hidden}
+.hero img{position:absolute;inset:0;width:100%;height:calc(100% + 3.87vw);object-fit:cover;object-position:50% 100%}
+.hero::after{content:"";position:absolute;inset:0;background:radial-gradient(520px 340px at 7% 100%,rgba(3,6,10,.88),rgba(3,6,10,.5) 55%,transparent)}
+.say{position:absolute;z-index:1;left:clamp(20px,4.4vw,72px);bottom:clamp(24px,5.5vh,52px);width:min(372px,34vw)}
+.say p{margin:0 0 18px;font-size:16px;color:#e9ecf0;text-wrap:pretty}
+.go{display:flex;gap:10px;flex-wrap:wrap}
+.go a{flex:1 1 150px;min-height:48px;display:grid;place-items:center;padding:0 18px;border-radius:99px;font-weight:600;font-size:15px;text-decoration:none;white-space:nowrap}
+.go a:first-child{background:#fff;color:#0b1d30}.go a:last-child{box-shadow:inset 0 0 0 1px rgba(255,255,255,.42)}
+.go a:hover{opacity:.86}
+.lang{position:absolute;z-index:2;top:16px;right:clamp(16px,3vw,40px);display:flex;padding:3px;border-radius:99px;background:rgba(5,8,12,.62)}
+.lang button{border:0;background:none;min-width:48px;min-height:44px;border-radius:99px;font-weight:600;font-size:14px;cursor:pointer;color:#cdd4dc}
+.lang [aria-pressed=true]{background:#fff;color:#0b1d30}
+
+@media(max-width:720px),(max-aspect-ratio:1/1){
+  .hero{height:auto;min-height:0;overflow:visible}
+  .hero img{position:static;display:block;height:auto;max-height:86svh;aspect-ratio:572/860;object-position:50% 100%}
+  .hero::after{inset:auto 0 0;height:0}
+  .say{position:static;width:auto;max-width:560px;margin:auto;padding:22px 20px 8px}
+}
+main{max-width:1240px;margin:auto;padding:clamp(56px,9vw,112px) clamp(20px,4.4vw,72px)}
+h2{margin:0 0 8px;font-weight:700;font-stretch:115%;letter-spacing:-.035em;word-spacing:.05em;font-size:clamp(32px,4.6vw,52px);line-height:1.08}
+.lead{margin:0 0 clamp(28px,4vw,48px);color:var(--soft)}
+.films{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(16px,2.4vw,32px);margin:0;padding:0;list-style:none}
+.film button{position:relative;display:block;width:100%;aspect-ratio:2/3;padding:0;border:0;border-radius:14px;overflow:hidden;background:#0d1219;cursor:pointer}
+.film button[disabled]{cursor:default}
+.film img,.film video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.film video{opacity:0;transition:opacity .35s}.film .on video{opacity:1}
+.film .tag{position:absolute;left:12px;top:12px;padding:5px 12px;border-radius:99px;background:rgba(5,8,12,.72);font-size:13px;font-weight:600;color:#fff}
+h3{margin:16px 0 2px;font-size:19px;font-weight:650;line-height:1.25}.film p{margin:0;color:var(--soft);font-size:15px}
+@media(max-width:720px){.films{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;margin-inline:-20px;padding-inline:20px;scroll-padding-inline:20px}.film{flex:0 0 72%;scroll-snap-align:start}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.film video{transition:none}}
+</style></head><body>
+<section class="hero">
+  <h1 class="sr" id="h1">Đưa app lên Store. Nhẹ nhàng. Chuyên nghiệp</h1>
+  <picture><source id="tall" media="(max-width:720px),(max-aspect-ratio:1/1)" srcset="sign-vi-tall.webp"><img id="wide" src="sign-vi.webp" alt="Mặt tiền StorePublish buổi tối, tiêu đề là biển chữ đèn đứng trên bậc thềm" fetchpriority="high"></picture>
+  <div class="lang" role="group" aria-label="Ngôn ngữ"><button id="vi" aria-pressed="true">VI</button><button id="en" aria-pressed="false">EN</button></div>
+  <div class="say"><p id="desc">Giải pháp trọn gói từ build file, xử lý cấu hình đến gỡ reject. Để bạn tập trung vào những dòng code tuyệt vời.</p>
+  <div class="go"><a id="b1" href="https://storepublish.com/#packages">Xem bảng giá</a><a id="b2" href="https://storepublish.com/#calculator">Tự tính chi phí</a></div></div>
+</section>
+<main id="phim">
+  <h2 id="h2">Phim mới</h2><p class="lead" id="lead">Chạm vào poster để xem đoạn ngắn, không tiếng.</p>
+  <ul class="films" id="films"></ul>
+</main>
+<script>{
+const $=i=>document.getElementById(i);
+const T={
+ vi:{h1:'Đưa app lên Store. Nhẹ nhàng. Chuyên nghiệp',desc:'Giải pháp trọn gói từ build file, xử lý cấu hình đến gỡ reject. Để bạn tập trung vào những dòng code tuyệt vời.',b1:'Xem bảng giá',b2:'Tự tính chi phí',h2:'Phim mới',lead:'Chạm vào poster để xem đoạn ngắn, không tiếng.'},
+ en:{h1:'Publish app to Store. Smooth. Professional',desc:'End-to-end solution from building files, configuring store listings to handling rejections. So you can focus on writing great code.',b1:'View Pricing',b2:'Estimate Cost',h2:'New films',lead:'Tap a poster to watch a short silent clip.'}};
+const F=[
+ {p:'the-ninth-bell',v:1,t:['The Ninth Bell','The Ninth Bell'],n:['Tập 1, 5 phút 27','Episode 1, 5 min 27'],g:['Xem đoạn ngắn','Watch clip']},
+ {p:'borrowed-days',v:0,t:['Borrowed Days','Borrowed Days'],n:['Every day I live, he pays for.','Every day I live, he pays for.'],g:['Chờ video','Video to come']},
+ {p:'kiem-hiep-3d',v:1,t:['Phim kiếm hiệp 3D','3D wuxia film'],n:['Chưa đặt tên, 1 phút 14','Untitled, 1 min 14'],g:['Xem đoạn ngắn','Watch clip']}];
+function films(k){$('films').innerHTML=F.map(f=>`<li class="film"><button ${f.v?'':'disabled'} aria-label="${f.t[k]}"><img src="../../films/${f.p}-poster.webp" alt="Poster ${f.t[k]}" loading="lazy">${f.v?`<video src="../../films/${f.p}-preview.mp4" muted loop playsinline preload="none"></video>`:''}<span class="tag">${f.g[k]}</span></button><h3>${f.t[k]}</h3><p>${f.n[k]}</p></li>`).join('')}
+const play=(b,on)=>{const v=b.querySelector('video');if(!v)return;b.classList.toggle('on',on);b.querySelector('.tag').hidden=on;on?v.play().catch(()=>play(b,false)):v.pause()};
+$('films').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const on=!b.classList.contains('on');document.querySelectorAll('.film .on').forEach(x=>play(x,false));play(b,on)});
+function lang(l){const t=T[l];for(const k in t)$(k).textContent=t[k];document.documentElement.lang=l;$('wide').src=`sign-${l}.webp`;$('tall').srcset=`sign-${l}-tall.webp`;for(const x of['vi','en'])$(x).setAttribute('aria-pressed',x===l);films(l==='vi'?0:1)}
+$('vi').onclick=()=>lang('vi');$('en').onclick=()=>lang('en');films(0);
+}</script></body></html>
