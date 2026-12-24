@@ -1,22 +1,22 @@
 # Hero StorePublish: ghi chú
 
-Trạng thái: ĐÃ DỰNG XONG đoạn nền sáng, 102 khung cỡ 1200x1200.
+Trạng thái: ĐÃ DỰNG XONG đoạn nền sáng, 123 khung cỡ 1200x1200.
 
 ## Khung đã có (`frames/`)
 - Khung chẵn 000 đến 070: 36 tấm.
-- Khung lẻ 009 đến 059: 26 tấm.
-- Nửa khung 008_5 đến 047_5, mỗi khung một tấm: 40 tấm. `008_5.webp` là khung 8,5.
-- Không có: khung lẻ 001 đến 007 và 061 đến 071 (cố ý bỏ).
-- `frames/uv/`: 85 bản đồ UV cho mọi khung từ 014 đến 068 kể trên. Khung ngoài khoảng này không thấy icon nào nên không có tệp.
+- Khung lẻ 009 đến 067: 30 tấm.
+- Nửa khung 008_5 đến 047_5 (40 tấm) và 051_5 đến 067_5 (17 tấm), mỗi khung một tấm. `008_5.webp` là khung 8,5.
+- Không có: khung lẻ 001 đến 007, 069, 071 và nửa khung 048_5 đến 050_5 (cố ý bỏ, chỗ đó chuyển động chậm).
+- `frames/uv/`: 106 bản đồ UV cho mọi khung từ 014 đến 068 kể trên. Khung ngoài khoảng này không thấy icon nào nên không có tệp.
 
 Định dạng: ảnh là WebP không mất dữ liệu, không hạt. Riêng 12 khung chẵn 000 đến 022 là WebP chất lượng 92 (dựng trước khi đổi yêu cầu). UV là WebP 8-bit không mất dữ liệu.
-Dung lượng: ảnh 23 MB, UV 2 MB. Vượt mức 12 MB dự tính ban đầu, vì chuyển sang loại không mất dữ liệu và thêm 40 nửa khung.
+Dung lượng: ảnh 29 MB, UV 3 MB. Vượt mức 12 MB dự tính ban đầu, vì chuyển sang loại không mất dữ liệu và thêm 57 nửa khung.
 
 ## Số đo
 - Máy: 4 nhân CPU (Xeon 2.1 GHz), không có card đồ hoạ. 64 mẫu, ngưỡng nhiễu 0,02, khử nhiễu.
 - Ảnh: khoảng 65 giây một khung (từ 56 đến 97; các khung lâu là lúc máy phải dựng UV song song).
 - UV: khoảng 5 đến 11 giây một khung khi chạy một mình, 8 đến 25 giây khi chạy song song với ảnh.
-- Tổng thời gian máy cho 102 ảnh: khoảng 115 phút.
+- Tổng thời gian máy cho 123 ảnh: khoảng 140 phút.
 - Icon thật: KHÔNG tải (mạng chặn `itunes.apple.com`). Mặt icon để xám #d9d9d9, ghép icon thật qua hình UV.
 
 ## Sự cố và chỗ cần để ý
@@ -44,7 +44,7 @@ WebP có mất dữ liệu (kể cả chất lượng 95) không giữ được 
 
 ## Chạy
     pip install bpy pillow numpy fonttools brotli skia-pathops OpenEXR
-    python renders/hero/scene.py --frames 0-70:2,9-59:2,8.5-47.5:1 --out renders/hero/frames --uv yes --uvext webp --resume
+    python renders/hero/scene.py --frames 0-70:2,9-67:2,8.5-47.5:1,51.5-67.5:1 --out renders/hero/frames --uv yes --uvext webp --resume
 
 - `--resume`: bỏ qua khung đã có. Nửa khung ghi dạng số thập phân, ví dụ `8.5-21.5:1`.
 - Chia máy: mỗi máy nhận một khoảng `--frames` khác nhau.
