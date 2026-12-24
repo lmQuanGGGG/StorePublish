@@ -6,7 +6,8 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import scene as S
 from kit import Part, place
 
-NOTE = ("Đơn vị mét, Z hướng lên, Y đi vào nhà. mesh.bin little-endian. Vị trí = min + int16_không_dấu / 65535 * (max - min), lưu kiểu uint16 x3; "
+NOTE = ("ready: hình đã có trên nhánh hay chưa; size: cỡ thật của tệp. "
+        "Đơn vị mét, Z hướng lên, Y đi vào nhà. mesh.bin little-endian. Vị trí = min + int16_không_dấu / 65535 * (max - min), lưu kiểu uint16 x3; "
         "matrix là 16 số theo cột (kiểu WebGL). glass: không chắn hình phía sau. sky: vòm xa để hứng hình bầu trời, chỉ có trong khối. "
         "view: thế giới -> máy quay (nhìn về -Z); proj: ma trận chiếu WebGL, z từ -1 tới 1.")
 
@@ -22,6 +23,17 @@ def pack(me, buf):
     f = f[np.argsort(f.min(1), kind='stable')]; t = np.uint16 if len(u) < 65536 else np.uint32; r = dict(name=me.name, vertices=len(u), triangles=len(f), min=[round(float(x), 6) for x in lo], max=[round(float(x), 6) for x in lo + e], position=len(buf))
     buf += u.astype('<u2').tobytes(); buf += b'\0' * (-len(buf) % 4); r['index'] = len(buf); r['indexType'] = 'u16' if t is np.uint16 else 'u32'; buf += f.astype(t).tobytes(); buf += b'\0' * (-len(buf) % 4)
     return r
+
+
+def sizes():
+    """ghi cỡ thật của từng tệp hình đang có vào views.json; ready = hình đã có trên nhánh"""
+    from PIL import Image
+    f = HERE + '/out/views.json'; j = json.load(open(f))
+    for r in j['views']:
+        q = HERE + '/out/' + r['file']; r['ready'] = os.path.exists(q)
+        if r['ready']: r['size'] = list(Image.open(q).size)
+        if 'door' in r: r['doorReady'] = os.path.exists(HERE + '/out/' + r['door'])
+    json.dump(j, open(f + '.tmp', 'w'), ensure_ascii=False, indent=1); os.replace(f + '.tmp', f)
 
 
 def main():
@@ -43,7 +55,7 @@ def main():
             if k != 'fill' and i < 4: r['door'] = 'views/door-%s-%02d.webp' % (k, i)
             V.append(r)
     json.dump(dict(note=NOTE, exposure=S.EXPOSURE, path=dict(interpolation='PCHIP theo p, từng thành phần của eye và look', keys=[dict(p=p, eye=e, look=l) for p, e, l in S.PATH]), views=V), open(out + '/views.json', 'w'), ensure_ascii=False, indent=1)
-    print('tam giác vẽ ra', tri, '| lưới riêng', len(meshes), '| món', len(nodes), '| mesh.bin %.2f MB' % (len(buf) / 1e6), '| hình', len(V))
+    sizes(); print('tam giác vẽ ra', tri, '| lưới riêng', len(meshes), '| món', len(nodes), '| mesh.bin %.2f MB' % (len(buf) / 1e6), '| hình', len(V))
 
 
-if __name__ == '__main__': main()
+if __name__ == '__main__': sizes() if sys.argv[1:] == ['sizes'] else main()

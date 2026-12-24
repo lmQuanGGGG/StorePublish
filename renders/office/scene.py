@@ -2,8 +2,9 @@
 """Văn phòng StorePublish, Blender Cycles trên CPU. Dựng hết bằng code: không mô hình, HDRI hay ảnh chất liệu tải về.
 
     pip install bpy numpy pillow fonttools skia-pathops
-    python renders/office/scene.py --views 0-16 --set d            # hình cuối 2560x1600
-    python renders/office/scene.py --views 0,8 --set m             # khung dọc 1040x2008
+    python renders/office/scene.py --views 0-16 --set d            # hình cuối 2240x1400
+    python renders/office/scene.py --views 0,8 --set m             # khung dọc 900x1738
+    python renders/office/scene.py --views 0-3 --set door-d        # chỉ hai cánh cửa đóng, nền trong suốt
     python renders/office/scene.py --views 0-5 --set d --scale .3  # bản nháp
 Đơn vị mét, Z lên, Y đi vào nhà. Mỗi hình chỉ phụ thuộc số thứ tự của nó nên chia cho bao nhiêu máy cũng được.
 """
@@ -22,7 +23,7 @@ PATH = [  # p, mắt, điểm nhìn
     (.47, (2.2, 5.2, 1.55), (3.5, 10, 1.4)), (.54, (3.6, 5.5, 1.5), (7.2, 9.8, 1.3)), (.61, (4.6, 5.4, 1.45), (7.6, 9.9, 1.25)),
     (.66, (5.8, 5.5, 1.48), (10, 8.4, 1.3)), (.70, (7.2, 5.8, 1.5), (12, 6.6, 1.4)), (.75, (9.9, 6.2, 1.55), (17, 6.2, 1.5)),
     (.82, (11.6, 6.2, 1.62), (17, 6.2, 1.52)), (.88, (13.6, 6.2, 1.6), (17, 6.2, 1.55))]
-SETS = dict(d=(2560, 1600, 76), m=(1040, 2008, 50))
+SETS = dict(d=(2240, 1400, 76), m=(900, 1738, 50))
 EXPOSURE = 0.2
 WARM, SOFT, AMBER, COOL = (1, .84, .66), (1, .88, .74), (1, .70, .42), (.55, .74, 1)
 
@@ -30,7 +31,7 @@ WARM, SOFT, AMBER, COOL = (1, .84, .66), (1, .88, .74), (1, .70, .42), (.55, .74
 # ================================================================ chất liệu
 def materials():
     g = {}
-    g['floor'] = tiles('floor', .8, .8, '#7c7771', '#4f4b47', .005, .20, .10, 0, .35, .22)
+    g['floor'] = tiles('floor', .8, .8, '#7c7771', '#4f4b47', .005, .15, .10, 0, .35, .22)
     g['terrace'] = tiles('terrace', .6, .6, '#a39a8e', '#6b655d', .004, .42, .07, 0, .4, .2)
     g['step'] = tiles('step', .9, .5, '#4a4a4c', '#2a2a2b', .004, .5, .06, 0, .4, .2)
     g['pave'] = tiles('pave', .2, .1, '#786a62', '#3f3936', .005, .72, .2, .5, .8, .25)
@@ -56,9 +57,9 @@ def materials():
     m = Mat('tv'); s = m('SeparateXYZ', Vector=m.pos)
     r = m.math('ADD', m.math('MULTIPLY', s.outputs[1], -.38), m.math('MULTIPLY', s.outputs[2], .55)); c = m.ramp(m.math('ADD', r, .5), (.1, (.002, .006, .017)), (.62, (.007, .021, .058)), (1, (.018, .046, .11)))
     m.put(m.o.inputs[0], m('AddShader', _0=m('Emission', Color=c, Strength=1.5), _1=m('BsdfGlossy', Color=(.03,) * 3, Roughness=.08))); g['tv'] = m.m
-    m = Mat('city'); b = m('TexBrick', dict(offset=0), Vector=m('CombineXYZ', X=m.math('ADD', m('SeparateXYZ', Vector=m.pos).outputs[0], m('SeparateXYZ', Vector=m.pos).outputs[1]), Y=m('SeparateXYZ', Vector=m.pos).outputs[2]).outputs[0], Color1=(0, 0, 0), Color2=(1, 1, 1), Mortar=(0, 0, 0), Scale=1.0, Mortar_Size=.42, Mortar_Smooth=0.0, Bias=0.0, Brick_Width=1.75, Row_Height=2.0)
+    m = Mat('city'); b = m('TexBrick', dict(offset=0), Vector=m('CombineXYZ', X=m.math('ADD', m('SeparateXYZ', Vector=m.pos).outputs[0], m('SeparateXYZ', Vector=m.pos).outputs[1]), Y=m('SeparateXYZ', Vector=m.pos).outputs[2]).outputs[0], Color1=(0, 0, 0), Color2=(1, 1, 1), Mortar=(0, 0, 0), Scale=1.0, Mortar_Size=.40, Mortar_Smooth=0.0, Bias=0.0, Brick_Width=1.35, Row_Height=1.5)
     lit = m.math('MULTIPLY', m.math('GREATER_THAN', b.outputs[0], .70), m.math('SUBTRACT', 1, b.outputs[1]))
-    m.put(m.o.inputs[0], m('AddShader', _0=m('BsdfDiffuse', Color=(.09, .095, .11)), _1=m('Emission', Color=(1, .72, .42), Strength=m.math('MULTIPLY', lit, .8)))); g['city'] = m.m
+    m.put(m.o.inputs[0], m('AddShader', _0=m('BsdfDiffuse', Color=(.09, .095, .11)), _1=m('Emission', Color=(1, .72, .42), Strength=m.math('MULTIPLY', m.math('MULTIPLY', lit, m.math('SUBTRACT', b.outputs[0], .6)), m('MapRange', Value=m.noise(2.4), _1=.35, _2=.65, _3=.25, _4=1.5).outputs[0])))); g['city'] = m.m
     return g
 
 
@@ -382,6 +383,12 @@ class Office:
         # tường logo
         M = Matrix.Translation((-.75, 9.5, 0)) @ FACE_S; q = g['black']
         s.sp(p, .62, q, .012, .036, M, 0, 2.12, .002); s.sb.write(p, 'STOREPUBLISH', .155, q, .010, .028, M, .20, 0, 1.52, b=.001); s.md.write(s.dec, 'APPS • WEBSITES • AI SOLUTIONS • PUBLISH', .050, q, 0, .004, M, .14, 0, 1.36, steps=2)
+        # hai khung tranh nhỏ giữa logo và kệ
+        for i, z in enumerate((1.96, 1.30)):
+            p.box(.68, 1.16, 9.474, 9.5, z, z + .60, k, .003); p.box(.698, 1.142, 9.470, 9.4745, z + .018, z + .582, g['paper'], .0008)
+            if i == 0: s.dec.cyl((.92, 9.4700, z + .355), (.92, 9.4694, z + .355), .095, g['potd'], 48, 0); bars = ((-.15, .15, -.13, -.122), (-.15, .15, -.16, -.157))
+            else: bars = ((-.13, -.06, -.17, .03), (-.04, .03, -.17, .17), (.05, .12, -.17, -.06))
+            for u0, u1, v0, v1 in bars: s.dec.box(.92 + u0, .92 + u1, 9.4694, 9.4700, z + .30 + v0, z + .30 + v1, g['bk2' if v1 > .1 else 'potd'], 0)
         # tivi và tủ thấp trên tường X=3.5
         p.box(3.455, 3.485, 1.35, 2.75, 1.25, 2.05, g['plastic'], .004); p.box(3.450, 3.456, 1.36, 2.74, 1.265, 2.04, g['screen'], .001)
         p.box(3.06, 3.48, 1.3, 2.9, .08, .62, g['wy'], .004); p.box(3.04, 3.48, 1.28, 2.92, .62, .65, g['wy'], .003); p.box(3.12, 3.46, 1.36, 2.84, 0, .08, k, .002)
@@ -526,6 +533,8 @@ class Office:
             for i in range(15): u = -.26 + i * .037; p.box(x - .27, x + .27, y + u - .006, y + u + .006, z - .035, z - .030, g['steel' if i % 2 else 'white'], .001)
             for q in (-1, 1): p.box(x - .30, x + .30, y + q * .375 - .035, y + q * .375 + .035, z - .031, z - .02, g['potd'], .002); p.box(x + q * .375 - .035, x + q * .375 + .035, y - .30, y + .30, z - .031, z - .02, g['potd'], .002)
         for x, y in ((-.4, 5.0), (5.6, 8.0), (-4.4, 5.9)): p.lathe([(0, -.03), (.045, -.03), (.05, -.022), (.052, 0)], g['white'], 18, (x, y, 3.2))
+        # ánh ấm trong nhà hắt qua kính ra thềm và bậc, nơi trang đặt chữ 3D
+        s.area((-.9, -.10, 2.42), (0, -1, -.72), 6.4, .10, 240, WARM, 125)
         # hắt nhẹ lên trần, thay cho ánh dội mà ít lần nảy tia chưa đủ
         for x, y, a, b, W in ((-2.2, 4.8, 8, 8, 70), (7.2, 7.0, 5.6, 5, 34)): s.area((x, y, 2.2), (0, 0, 1), a, b, W, SOFT, 170)
         for x, y, z, w in s.warmbars: s.area((x, y, z), (0, -.25, -1), w, .015, 5.5 * w, AMBER, 160)
@@ -535,7 +544,7 @@ class Office:
         w = bpy.data.worlds.new('sky'); bpy.context.scene.world = w; w.use_nodes = True; t = w.node_tree; m = Mat.__new__(Mat); m.t = t; bg = t.nodes['Background']
         z = m('SeparateXYZ', Vector=m('TexCoord').outputs['Generated']).outputs[2]
         c = m.ramp(m('MapRange', Value=z, _1=-.1, _2=1.0).outputs[0], (0, (.05, .06, .09)), (.09, (.30, .33, .42)), (.16, (.20, .30, .50)), (.38, (.085, .175, .40)), (1, (.030, .075, .22)))
-        cl = m.noise(2.6, m('Mapping', Vector=m('TexCoord').outputs['Generated'], Scale=(1, 1, 3.2)).outputs[0], 5, .6); c = m.mix(m('MapRange', Value=cl, _1=.5, _2=.75, _4=.35).outputs[0], c, (.24, .28, .38)); m.put(bg.inputs[0], c); bg.inputs[1].default_value = 3.4
+        cl = m.noise(2.6, m('Mapping', Vector=m('TexCoord').outputs['Generated'], Scale=(1, 1, 3.2)).outputs[0], 5, .6); c = m.mix(m('MapRange', Value=cl, _1=.5, _2=.75, _4=.35).outputs[0], c, (.24, .28, .38)); m.put(bg.inputs[0], c); bg.inputs[1].default_value = 4.0
 
 
 # ================================================================ máy quay, dựng hình
@@ -567,7 +576,8 @@ def shots(name):
     """danh sách (mắt, điểm nhìn, góc ngang, rộng, cao) của một bộ hình"""
     if name == 'fill':
         f = HERE + '/fill.json'; return [(q['eye'], q['look'], q['fov'], 1280, 800) for q in json.load(open(f))] if os.path.exists(f) else []
-    if name[0] == 'p': W, H, v = SETS[name[1]]; return [(*pose(float(t)), v, W, H) for t in name[3:].split('+')]          # vd p-d... : góc bất kỳ để kiểm tra
+    name = name.removeprefix('door-')
+    if name[0] == 'p': W, H, v = SETS[name[1]]; return [(*pose(float(t)), v, W, H) for t in name[3:].split('+')]          # vd pd:.24+.43 là góc bất kỳ, dùng cho check.py
     W, H, v = SETS[name]; return [(q[1], q[2], v, W, H) for q in PATH]
 
 
@@ -582,14 +592,17 @@ def main():
     t = time.time(); bpy.ops.wm.read_factory_settings(use_empty=True); Office(); sc = setup(a.samples, a.threads); drawn = {}
     for o in bpy.data.objects:
         if o.type == 'MESH': me = o.data; me.calc_loop_triangles(); drawn[o['kind']] = drawn.get(o['kind'], 0) + len(me.loop_triangles)
-        if o.get('kind', '').startswith('door'): o.hide_render = True
+        dr = o.get('kind', '').startswith('door')
+        if a.set.startswith('door-'): o.is_holdout = not dr
+        elif dr: o.hide_render = True
     if os.environ.get('TRIS'): sys.exit(print(sorted(((sum(1 for o in bpy.data.objects if o.data == m) * len(m.loop_triangles), m.name) for m in bpy.data.meshes), reverse=True)[:22]))
     print('dựng xong %.1fs' % (time.time() - t), drawn, sum(drawn.values()), flush=True); os.makedirs(a.out, exist_ok=True); L = shots(a.set)
+    solo = a.set.startswith('door-'); sc.render.film_transparent = solo; tone = 'RGBA' if solo else 'RGB'
     for i in nums(a.views):
         if i >= len(L): break
-        eye, look, fov, W, H = L[i]; t = time.time(); sc.camera = camera(eye, look, fov); r = sc.render; r.resolution_x, r.resolution_y = round(W * a.scale), round(H * a.scale); f = '%s/%s-%02d' % (a.out, a.set if a.set[1:2] != ':' else 'p', i); r.image_settings.file_format = 'PNG'; r.image_settings.color_mode = 'RGB'; r.filepath = f + '.r.png'; bpy.ops.render.render(write_still=True)
+        eye, look, fov, W, H = L[i]; t = time.time(); sc.camera = camera(eye, look, fov); r = sc.render; r.resolution_x, r.resolution_y = round(W * a.scale), round(H * a.scale); f = '%s/%s-%02d' % (a.out, 'p' if ':' in a.set else a.set, i); r.image_settings.file_format = 'PNG'; r.image_settings.color_mode = tone; r.filepath = f + '.r.png'; bpy.ops.render.render(write_still=True)
         from PIL import Image
-        im = Image.open(f + '.r.png').convert('RGB'); im.save(f + '.tmp.' + a.ext, quality=90, method=6); os.replace(f + '.tmp.' + a.ext, f + '.' + a.ext); os.remove(f + '.r.png'); print('%s %.1fs' % (f, time.time() - t), flush=True)
+        im = Image.open(f + '.r.png').convert(tone); im.save(f + '.tmp.' + a.ext, quality=90, method=6); os.replace(f + '.tmp.' + a.ext, f + '.' + a.ext); os.remove(f + '.r.png'); print('%s %.1fs' % (f, time.time() - t), flush=True)
 
 
 if __name__ == '__main__':

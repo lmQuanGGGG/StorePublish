@@ -1,12 +1,12 @@
 # Văn phòng StorePublish: ghi chú
 
-**Trạng thái: đang làm.** Cảnh, khối xuất ra và bộ tự kiểm đã có; hình cuối cỡ lớn chưa dựng.
+**Trạng thái: đang làm.** Cảnh và khối đã chốt. Đang dựng đợt nhanh 17 hình ngang 1600x1000, rồi tới bản cuối đè cùng tên. Hình nào đã có thì `ready: true` trong `out/views.json`.
 
 ## Chạy
 ```bash
 pip install bpy numpy pillow fonttools skia-pathops
-python renders/office/scene.py --views 0-16 --set d            # 17 hình ngang 2560x1600
-python renders/office/scene.py --views 0-16 --set m            # 17 hình dọc 1040x2008
+python renders/office/scene.py --views 0-16 --set d            # 17 hình ngang 2240x1400
+python renders/office/scene.py --views 0-16 --set m            # 17 hình dọc 900x1738
 python renders/office/scene.py --views 0-5 --set d --scale .3 --samples 20   # nháp
 python renders/office/export.py                                # mesh.bin, scene.json, views.json
 python renders/office/check.py mix .24 .43 .72                 # tự kiểm góc nằm giữa hai mốc
@@ -24,6 +24,9 @@ Logo SP lấy đúng nét đã đồ trong `renders/hero/scene.py`. Màn hình m
 - Nét vẽ dán sát mặt (dòng chữ nhỏ, chữ poster, sơ đồ trên bảng, logo trên tivi) mỏng dưới 4 mm nên chỉ có trong hình, không xuất khối.
 - Đường máy quay giữa các mốc: nội suy PCHIP theo p, hàm `pose()` trong `scene.py`; các mốc ghi trong `views.json`.
 
+## Chỗ hở
+Đo trên 80 điểm dọc đường máy quay, mỗi điểm thêm lệch ngang ±0,18 m, khung ngang và dọc, lưới 192x120: 34 hình chính còn hở 1,8% số điểm. `check.py fill` chọn thêm 14 góc hình bù (`fill.json`), theo tính toán còn 0,24%.
+
 ## Thời gian
-Máy cloud 4 nhân, không có card đồ hoạ. Hình duyệt 960x600, 40 mẫu: khoảng 155-190 giây một hình khi chạy hai hình cùng lúc.
-Suy ra hình cuối 48 mẫu: khoảng 12 phút một hình ngang, 6 phút một hình dọc, cả bộ 34 hình khoảng 5 giờ, **quá mức 2,5 giờ**. Máy khác có thể dựng giúp một phần theo cách chia việc ở trên.
+Máy cloud 4 nhân, không có card đồ hoạ. Hình 960x600, 40 mẫu: 155-190 giây một hình khi chạy hai hình cùng lúc.
+Hình cuối giảm còn ngang 2240x1400, dọc 900x1738, 32-40 mẫu. Thời gian thật của từng đợt sẽ ghi ở đây khi xong.

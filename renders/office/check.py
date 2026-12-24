@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Tự kiểm: đọc lại đúng các tệp trang sẽ nạp (mesh.bin, scene.json, views.json, hình) rồi
     python check.py mix .24 .43 .72      # chiếu hình lên khối tại góc nằm giữa hai mốc, so với hình Cycles thật -> preview/check-*.webp
-    python check.py holes [phần] [tổng]  # đo phần khung hình mà không hình nào nhìn thấy
+    python check.py holes [phần] [tổng] [tệp.npy]  # đo phần khung hình mà không hình nào nhìn thấy
+    python check.py fill tệp1.npy tệp2.npy ...     # chọn thêm góc hình bù cho các điểm hở, ghi fill.json
 """
 import json, math, os, sys
 import numpy as np
+import bpy  # noqa: F401  (mathutils đi kèm bpy)
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = HERE + '/out/'
@@ -78,7 +80,7 @@ def holes(part=0, of=1, w=192, h=120, n=80, dump=None):
     T = load(); V = [View(v) for v in json.load(open(OUT + 'views.json'))['views']]; a = b = 0; rows = []
     for i in range(part, n, of):
         p = S.PATH[-1][0] * i / (n - 1); eye, look = S.pose(p); _, _, r = rays(eye, look, 76, 2, 2)
-        for fov, W, H in ((76, w, h), (50, int(h * .62), w)):
+        for fov, W, H in ((76, w, h), (50, round(w * 900 / 1738), w)):
             for s in (0, -.18, .18):
                 e, d, _ = rays(np.array(eye) + r * s, np.array(look) + r * s, fov, W, H); P, _ = hit(T, e, d); left = np.nonzero(~np.isnan(P[:, 0]))[0]; b += len(d)
                 for v in sorted(V, key=lambda v: np.linalg.norm(v.eye - e)):
@@ -88,8 +90,34 @@ def holes(part=0, of=1, w=192, h=120, n=80, dump=None):
     return a, b, rows
 
 
+def fill(files, goal=.0022, most=14):
+    import scene as S
+    T = load(); D = [np.load(f, allow_pickle=True).item() for f in files]; total = sum(q['of'] for q in D); H = np.concatenate([q['P'] for q in D]); rng = np.random.default_rng(1); print('điểm hở', len(H), 'trên', total)
+    f = HERE + '/fill.json'; got = []; C = []
+    for p in np.linspace(0, S.PATH[-1][0], 45):
+        eye, look = map(np.array, S.pose(p)); d = look - eye; d /= np.linalg.norm(d); r = np.cross(d, (0, 0, 1)); r /= np.linalg.norm(r)
+        for s in (0, -.45, .45):
+            for up in (0, -.45, .4):
+                for yaw in (0, -35, 35, -70, 70):
+                    a = math.radians(yaw); q = d * math.cos(a) + r * math.sin(a); e = eye + r * s + (0, 0, up)
+                    for tilt in (0, -.35, .4): C.append(dict(eye=[round(float(x), 3) for x in e], look=[round(float(x), 3) for x in e + q * 3 + (0, 0, tilt * 3)], fov=88))
+    def view(c):
+        e, _, r = rays(c['eye'], c['look'], c['fov'], 2, 2); g = np.array(c['look']) - e; g /= np.linalg.norm(g); u = np.cross(r, g); R = np.eye(4); R[0, :3], R[1, :3], R[2, :3] = r, u, -g; R[:3, 3] = -R[:3, :3] @ e; t = 1 / math.tan(math.radians(c['fov']) / 2); K = np.zeros((4, 4)); K[0, 0], K[1, 1], K[2, 2], K[2, 3], K[3, 2] = t, t * 1.6, -1, -.04, -1
+        return View(dict(eye=c['eye'], view=R.T.ravel().tolist(), proj=K.T.ravel().tolist()))
+    while len(H) > goal * total and len(got) < most:
+        X = H[rng.choice(len(H), min(360, len(H)), False)]; best = (0, None); o = sorted(((int(((lambda q: (q[1] > .02) & (np.abs(q[0]) < .98).all(1))(view(c).ndc(X))).sum()), i) for i, c in enumerate(C)), reverse=True)
+        for m, i in o:                                                 # m là trần số điểm góc này có thể thấy, nên dừng ở đây là đúng
+            if m <= best[0]: break
+            k = int(seen(T, view(C[i]), X)[0].sum())
+            if k > best[0]: best = (k, i)
+        if best[0] < 4: break
+        ok, _ = seen(T, view(C[best[1]]), H); H = H[~ok]; got.append(C[best[1]]); print(len(got), C[best[1]], 'còn hở %.3f%%' % (100 * len(H) / total), flush=True)
+    json.dump(got, open(f, 'w'), indent=1)
+
+
 if __name__ == '__main__':
     if sys.argv[1] == 'mix': mix([float(x) for x in sys.argv[2:]])
+    elif sys.argv[1] == 'fill': fill(sys.argv[2:])
     else:
         D = []; a, b, r = holes(int(sys.argv[2]) if len(sys.argv) > 2 else 0, int(sys.argv[3]) if len(sys.argv) > 3 else 1, dump=D); r.sort(key=lambda q: -q[3]); print('hở %d/%d = %.3f%%' % (a, b, 100 * a / b)); [print('  p %.3f góc %d lệch %+.2f: %.2f%%' % (q[0], q[1], q[2], q[3] * 100)) for q in r[:6]]
-        if len(sys.argv) > 4: np.save(sys.argv[4], np.concatenate(D))
+        if len(sys.argv) > 4: np.save(sys.argv[4], dict(P=np.concatenate(D), of=b))
