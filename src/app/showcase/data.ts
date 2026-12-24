@@ -187,7 +187,7 @@ export const publishedWebs: PublishedWeb[] = [
 ];
 
 // Phim AI và thiết kế (phần "Phim AI & Thiết kế"). Muốn đổi phim: sửa danh sách dưới,
-// đặt video vào public/films/<mã>/tap-<n>.mp4 và poster vào public/films/posters/<mã>.jpg.
+// đặt video lên máy chủ phim (FILMS_URL trong AiFilms.tsx) ở <mã>/tap-<n>.mp4 và poster vào public/films/posters/<mã>.jpg.
 export type AiFilm = {
   code: string;
   title: string;

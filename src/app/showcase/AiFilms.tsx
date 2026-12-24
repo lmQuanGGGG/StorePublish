@@ -16,18 +16,16 @@ function localize(value: string, language: Language) {
 }
 
 const formatDuration = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-// Đổi VIDEO_VERSION mỗi khi encode lại video: /films/* được cache 30 ngày nên phải đổi đường dẫn để lấy bản mới.
-// v4: nén lại 720p ~1.5 Mbps (tập F0123 trước là 1080p 4.3 Mbps, mạng thường tải không kịp nên đứng hình).
-const VIDEO_VERSION = 4;
 // Tổng thời lượng các tập xem thử, dạng m:ss.
 const filmLength = (film: AiFilm) => {
   const total = film.episodes.reduce((sum, episode) => sum + episode.seconds, 0);
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
 };
-// Video phim nặng (một tập vượt 100MB, quá giới hạn tệp của GitHub) nên được đặt ở máy chủ riêng (Vercel Blob).
-// NEXT_PUBLIC_FILMS_BASE_URL là địa chỉ gốc của kho đó; để trống thì đọc từ /films trong public như khi chạy máy nhà.
-const FILMS_BASE_URL = (process.env.NEXT_PUBLIC_FILMS_BASE_URL ?? "").replace(/\/$/, "");
-const videoSrc = (code: string, episode: number) => `${FILMS_BASE_URL}/films/${code}/tap-${episode}.mp4?v=${VIDEO_VERSION}`;
+// Video phim nặng (một tập vượt 100MB, quá giới hạn tệp của GitHub) nên để trên máy chủ riêng, trong thư mục phim mẫu công khai.
+// Dùng cỡ 720 (khoảng 1,6 Mbps): đủ nét với màn chiếu trên trang mà mạng thường vẫn tải kịp; cỡ 1080 từng làm đứng hình.
+// Tệp được trình duyệt giữ 7 ngày, nên khi thay phim thì đặt vào thư mục bản mới (v3, v4...) rồi đổi địa chỉ ở đây.
+const FILMS_URL = "https://docs.trieuhymedia.net/phim-mau/v2/720";
+const videoSrc = (code: string, episode: number) => `${FILMS_URL}/${code}/tap-${episode}.mp4`;
 const posterSrc = (code: string) => `/films/posters/${code}.jpg`;
 const videoKey = (code: string, episode: number) => `${code}-${episode}`;
 

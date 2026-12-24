@@ -40,5 +40,5 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# Video phim nặng: để ở Vercel Blob (NEXT_PUBLIC_FILMS_BASE_URL), chỉ giữ ở máy để chạy local.
+# Video phim nặng: trang phát từ máy chủ riêng (xem FILMS_URL trong AiFilms.tsx), ở máy chỉ giữ bản gốc.
 public/films/F*/*.mp4
