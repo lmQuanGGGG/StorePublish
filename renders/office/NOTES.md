@@ -14,6 +14,7 @@
 - Cảnh, khối, ánh sáng, độ phơi sáng, đường máy quay giữ y như đợt nhanh đã duyệt. Ghi chú trước đó về việc tăng đèn phòng họp đã rút lại, chưa hình nào dùng tới. Khác biệt duy nhất so với d-00..05 và d-13..16 bản nhanh: trời sau cửa sổ trái, biển số "S2.05" và chữ "digital" trên poster.
 - Có thêm fill-14 ngoài 14 hình bù đã định (tường phòng họp không nhìn xuyên kính), nằm cuối danh sách trong `views.json`.
 - XONG bộ dọc m-00..16, 900x1738, 36 mẫu: 62 phút cả bộ (307-485 giây một hình, chạy hai hình cùng lúc).
+- Đính chính: chữ "digital" trên poster vẫn thiếu chữ "g" trong m-10..12 vừa đẩy (chưa sửa tận gốc). Nay đã sửa và đẩy lại m-10, m-11, m-12, chỉ thay mặt poster; hãy tải lại 3 tệp này. Khối không đổi. Đã kiểm 207 chữ của cả ba phông, không còn chữ nào hỏng.
 - Khi trộn hình: nếu đường từ mắt của một hình tới điểm đang vẽ đi xuyên một tấm `glass` mà đường từ máy quay của trang thì không, hãy giảm mạnh trọng số hình đó. Nếu không, tường trái phòng họp ở p khoảng 0,79 dính bóng mờ của cánh cửa kính (thấy rõ trong `preview/check-790.webp`). Hình bù số 14 chụp chỗ này không qua kính.
 - Hai phiên không nhắn trực tiếp được cho nhau từ phía này, nên mọi trả lời nằm ở mục này.
 

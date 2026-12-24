@@ -270,10 +270,11 @@ class Face:
         if ch not in s.memo:
             import pathops
             from fontTools.pens.recordingPen import RecordingPen
-            p = pathops.Path(); s.gs[s.cm[ord(ch)]].draw(p.getPen(glyphSet=s.gs)); p.simplify(); rec = RecordingPen(); p.draw(rec); ops = [o for o, _ in rec.value]
-            if ops.count('moveTo') != ops.count('closePath') + ops.count('endPath'): rec = RecordingPen(); s.gs[s.cm[ord(ch)]].draw(rec)      # bộ gộp nét có khi làm rơi điểm đầu ('0', 'g'): dùng nét gốc
+            p = pathops.Path(); s.gs[s.cm[ord(ch)]].draw(p.getPen(glyphSet=s.gs)); p.simplify(); rec = RecordingPen(); p.draw(rec)
             cs, cur, segs = [], None, []
             for op, a in rec.value:
+                if op == 'qCurveTo' and a[-1] is None:                                  # vòng TrueType chỉ toàn điểm điều khiển (lòng chữ 'g', '0'): không có moveTo, điểm đầu là trung điểm
+                    a = [*a[:-1], tuple((np.array(a[0], float) + a[-2]) / 2)]; cur = st = np.array(a[-1], float); segs = []
                 a = [np.array(q, float) for q in a]
                 if op == 'moveTo': cur = st = a[0]; segs = []
                 elif op == 'lineTo': segs.append((cur, cur + (a[0] - cur) / 3, cur + (a[0] - cur) * 2 / 3, a[0])); cur = a[0]
