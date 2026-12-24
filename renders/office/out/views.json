@@ -1339,7 +1339,7 @@
     0.0
    ],
    "door": "views/door-m-01.webp",
-   "ready": false,
+   "ready": true,
    "doorReady": false
   },
   {
