@@ -245,8 +245,8 @@
    "fovX": 76,
    "fovY": 52.05284,
    "size": [
-    2240,
-    1400
+    1600,
+    1000
    ],
    "view": [
     0.8696859,
@@ -285,7 +285,7 @@
     0.0
    ],
    "door": "views/door-d-00.webp",
-   "ready": false,
+   "ready": true,
    "doorReady": false
   },
   {
@@ -305,8 +305,8 @@
    "fovX": 76,
    "fovY": 52.05284,
    "size": [
-    2240,
-    1400
+    1600,
+    1000
    ],
    "view": [
     0.8722807,
@@ -345,7 +345,7 @@
     0.0
    ],
    "door": "views/door-d-01.webp",
-   "ready": false,
+   "ready": true,
    "doorReady": false
   },
   {
