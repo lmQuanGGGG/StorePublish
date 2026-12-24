@@ -2,3 +2,4 @@ __pycache__/
 *.r.png
 *.tmp
 *.tmp.*
+preview/real-*.png

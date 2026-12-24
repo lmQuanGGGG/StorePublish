@@ -303,7 +303,7 @@ class Office:
         p.box(3.60, 3.66, -.62, -.40, 3.05, 3.10, k, .002); p.box(3.60, 3.66, -.62, -.40, 2.62, 2.67, k, .002); p.box(3.55, 3.71, -1.42, -.60, 2.50, 3.24, g['sat'], .006)
         Mw = Matrix.Translation((3.55, -1.01, 2.93)) @ FACE_W
         s.sp(p, .27, lit, 0, .006, Mw, 0, .03); s.sb.write(s.dec, 'STOREPUBLISH', .042, lit, 0, .006, Mw, .1, 0, -.25, steps=2)
-        p.box(3.42, 3.72, -.418, -.40, 1.68, 1.84, k, .003); s.md.write(s.dec, 'S2.05', .065, g['white'], 0, .003, Matrix.Translation((3.57, -.418, 1.728)) @ FACE_S, .08, steps=2)
+        p.box(3.42, 3.72, -.418, -.40, 1.68, 1.84, k, .003); s.md.write(s.dec, 'S2.05', .058, g['white'], 0, .003, Matrix.Translation((3.57, -.418, 1.731)) @ FACE_S, .06, steps=6)
         # thềm, bậc, vỉa hè; để trống trước cửa cho khối chữ 3D của trang
         p.box(-6.2, 4.1, -1.5, 0, -.2, 0, g['terrace'], .006); p.box(-6.2, 4.1, -1.53, -1.44, -.2, .001, g['step'], .006); p.box(-6.2, 4.1, -1.88, -1.5, -.4, -.18, g['step'], .006)
         p.box(-22, 24, -16, -1.6, -.6, -.36, g['pave'], .001)
@@ -545,6 +545,10 @@ class Office:
         z = m('SeparateXYZ', Vector=m('TexCoord').outputs['Generated']).outputs[2]
         c = m.ramp(m('MapRange', Value=z, _1=-.1, _2=1.0).outputs[0], (0, (.05, .06, .09)), (.09, (.30, .33, .42)), (.16, (.20, .30, .50)), (.38, (.085, .175, .40)), (1, (.030, .075, .22)))
         cl = m.noise(2.6, m('Mapping', Vector=m('TexCoord').outputs['Generated'], Scale=(1, 1, 3.2)).outputs[0], 5, .6); c = m.mix(m('MapRange', Value=cl, _1=.5, _2=.75, _4=.35).outputs[0], c, (.24, .28, .38)); m.put(bg.inputs[0], c); bg.inputs[1].default_value = 4.0
+        # bầu trời máy quay thấy (kể cả nhìn qua kính) tối riêng theo giờ chạng vạng; ánh trời chiếu vào cảnh và phản chiếu giữ nguyên
+        c2 = m.ramp(m('MapRange', Value=z, _1=0, _2=.8).outputs[0], (0, (.085, .118, .195)), (.10, (.060, .095, .185)), (.30, (.030, .060, .145)), (.6, (.014, .034, .095)), (1, (.008, .020, .060)))
+        c2 = m.mix(m('MapRange', Value=cl, _1=.45, _2=.75, _4=.30).outputs[0], c2, (.075, .095, .15))
+        m.put(t.nodes['World Output'].inputs[0], m('MixShader', _0=m('LightPath').outputs['Is Camera Ray'], _1=bg.outputs[0], _2=m('Background', Color=c2, Strength=1.0)))
 
 
 # ================================================================ máy quay, dựng hình

@@ -270,7 +270,8 @@ class Face:
         if ch not in s.memo:
             import pathops
             from fontTools.pens.recordingPen import RecordingPen
-            p = pathops.Path(); s.gs[s.cm[ord(ch)]].draw(p.getPen(glyphSet=s.gs)); p.simplify(); rec = RecordingPen(); p.draw(rec)
+            p = pathops.Path(); s.gs[s.cm[ord(ch)]].draw(p.getPen(glyphSet=s.gs)); p.simplify(); rec = RecordingPen(); p.draw(rec); ops = [o for o, _ in rec.value]
+            if ops.count('moveTo') != ops.count('closePath') + ops.count('endPath'): rec = RecordingPen(); s.gs[s.cm[ord(ch)]].draw(rec)      # bộ gộp nét có khi làm rơi điểm đầu ('0', 'g'): dùng nét gốc
             cs, cur, segs = [], None, []
             for op, a in rec.value:
                 a = [np.array(q, float) for q in a]

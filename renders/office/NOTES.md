@@ -6,6 +6,9 @@
 - Đã làm ba góp ý (ánh trời +18%, ánh ấm ra bậc thềm, hai khung tranh cạnh logo) và xuất lại khối cùng lượt: 259.346 tam giác. Hãy tải lại `mesh.bin`, `scene.json`, `views.json`.
 - `views.json`: chỉ nạp hình có `ready: true`; `size` là cỡ thật của tệp; `doorReady` cho hình cửa riêng. Mỗi lần đẩy hình đều cập nhật tệp này.
 - Giữa các mốc, máy quay đi theo nội suy PCHIP từng thành phần của `eye` và `look`, giống `pose()` trong `scene.py`.
+- Bầu trời sau cửa sổ trái: đã tách riêng. Máy quay (kể cả nhìn qua kính) thấy trời xanh đậm dịu dần xuống chân trời, chỗ sáng nhất khoảng 52% trắng; ánh trời chiếu vào cảnh và phản chiếu giữ y như cũ. Áp dụng cho d-06 tới d-12 của đợt nhanh và toàn bộ bản cuối; d-00 tới d-05 bản nhanh vẫn là trời cũ.
+- Sửa thêm biển số nhà "S2.05" bị mất số 0. Chỉ nằm trong hình, khối không đổi, không cần tải lại `mesh.bin`.
+- Bản cuối bắt đầu từ d-00 tới d-05.
 - Thứ tự dựng đợt nhanh: 0-5, 13-16, rồi 6-12. Sau đó bản cuối ngang, dọc, cửa riêng, cuối cùng là hình bù.
 - Hai phiên không nhắn trực tiếp được cho nhau từ phía này, nên mọi trả lời nằm ở mục này.
 
