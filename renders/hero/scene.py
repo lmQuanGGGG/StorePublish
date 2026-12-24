@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
-"""StorePublish hero: one continuous 226-frame shot, rendered with Blender Cycles (CPU).
+"""StorePublish hero: the phone in a bright photo studio, 72 frames, Blender Cycles on CPU.
 
-    pip install bpy pillow numpy fonttools brotli
-    python renders/hero/scene.py --frames 8,45,82 --orient land --size 1600x900 --samples 128 --out renders/hero/stills
+    pip install bpy pillow numpy fonttools brotli skia-pathops OpenEXR
+    python renders/hero/scene.py --frames 8,30,48,64 --out renders/hero/stills
 
---frames   "0-225", "0-225:3" or "8,45,82" (mix with commas)
---orient   land (1600x900) or port (720x1280): same room, separate camera move
-Every frame is a pure function of its number: no simulation, no carried state, fixed seed. Any
-split of the range over any number of machines gives the same pictures.
-Icons: drop 512x512 PNGs in renders/hero/icons/00.png .. 12.png.
+Writes OUT/000.webp (picture on the page colour #f5f5f7) and OUT/uv/000.png, 16-bit RGBA, linear values:
+    R = U, G = V (origin top left of the icon), B = (slot + 1) / 32, A = visible share of the icon's front face
+Slots: 0-11 are the grid, left to right then top to bottom; 12-15 are the dock, left to right.
+Every frame depends on its number alone (fixed seed, no simulation), so frames can be split over any number of machines.
 """
-import argparse, math, os, re, sys, tempfile, time
+import argparse, math, os, re, struct, sys, tempfile, time, zlib
 
 import bpy
 import numpy as np
@@ -18,36 +17,35 @@ from mathutils import Matrix, Quaternion, Vector
 from mathutils.geometry import tessellate_polygon
 from PIL import Image
 
-# ================== giant words: change the typeface here ==================
-FONT = "fonts/archivo-latin-wdth-normal.woff2"   # .ttf .otf .woff .woff2: path next to this file, or an https URL
-FONT_AXES = dict(wght=690, wdth=125)             # variable-font settings; ignored for a static font
-# ===========================================================================
+# ================== the big word: change it here ==================
+WORD = "STORE"
+FONT = "fonts/hanken-grotesk-latin-wght-normal.woff2"   # .ttf .otf .woff .woff2: path next to this file, or an https URL
+FONT_AXES = dict(wght=650)                              # variable-font settings; ignored for a static font
+WORD_HEIGHT = .52                                       # letter height, share of the phone height (real size)
+WORD_BEHIND = 1.05                                      # how far behind the phone it stands, m
+# ==================================================================
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.dirname(os.path.dirname(HERE))
-MM = 0.01                      # the phone is built 10x life size, so the showroom is a real room
+MM = 0.01                      # the phone is built 10x life size, so the studio is a real room
 PW, PH, PD = 71.5, 149.6, 8.3  # phone, mm
-FRAMES = 226
-TUNNEL = Vector((200.0, 0, 0))  # the tunnel stands far away; the screen is a portal onto it
+FRAMES = 72
+PAGE = (245, 245, 247)         # page colour the picture has to melt into
 
 
 # ------------------------------------------------------------------ command line
 def parse_args():
     a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
     p = argparse.ArgumentParser()
-    p.add_argument("--frames", default="8")
-    p.add_argument("--orient", choices=["land", "port"], default="land")
-    p.add_argument("--size", default="")
-    p.add_argument("--samples", type=int, default=128)
-    p.add_argument("--noise", type=float, default=0.02, help="adaptive sampling threshold, 0 = off")
+    p.add_argument("--frames", default="0-71", help='"0-71", "0-71:3" or "8,30,48"')
+    p.add_argument("--size", type=int, default=1200)
+    p.add_argument("--samples", type=int, default=64)
+    p.add_argument("--noise", type=float, default=0.01, help="adaptive sampling threshold, 0 = off")
     p.add_argument("--out", default=os.path.join(HERE, "stills"))
     p.add_argument("--ext", default="webp", choices=["webp", "png", "jpg"])
-    p.add_argument("--quality", type=int, default=88)
-    p.add_argument("--prefix", default="")
+    p.add_argument("--quality", type=int, default=100, help="webp/jpg quality; 100 = lossless webp, the only way webp holds #f5f5f7 exactly")
     p.add_argument("--threads", type=int, default=0)
-    p.add_argument("--no-blur", action="store_true", help="turn motion blur off")
-    p.add_argument("--save-blend", default="")
-    p.add_argument("--crop", default="", help="x0,y0,x1,y1 in 0..1, top left origin: render only this part")
+    p.add_argument("--uv", choices=["yes", "no", "only"], default="yes")
+    p.add_argument("--crop", default="", help="x0,y0,x1,y1 in 0..1, top left origin: draft of one area")
     return p.parse_args(a)
 
 
@@ -61,9 +59,8 @@ def parse_frames(s):
 
 
 ARGS = parse_args()
-LAND = ARGS.orient == "land"
-RW, RH = map(int, (ARGS.size or ("1600x900" if LAND else "720x1280")).split("x"))
-FW, FH = (1600, 900) if LAND else (720, 1280)   # layout pixels, whatever the output size
+SIZE = ARGS.size
+FW = FH = 1200                 # layout pixels, whatever the output size
 
 
 # ------------------------------------------------------------------ small maths
@@ -107,27 +104,6 @@ def track(keys, sigma=2.2):
     return lambda f: float(np.interp(f, GRID, v))
 
 
-# ------------------------------------------------------------------ tone curve (shared by the
-# grade and by its inverse, so photos and icons come out of the render in their own colours)
-T0 = .58
-
-
-def tone(rgb):
-    peak = np.maximum(rgb.max(-1, keepdims=True), 1e-6)
-    d = 1 - T0
-    new = np.where(peak < T0, peak, 1 - d * d / (peak + d - T0))
-    g = 1 - 1 / (.12 * (peak - new) + 1)
-    return rgb * new / peak * (1 - g) + new * g
-
-
-def untone(rgb, cap=.90):
-    peak = np.maximum(rgb.max(-1, keepdims=True), 1e-6)
-    p = np.minimum(peak, cap)
-    d = 1 - T0
-    old = np.where(p < T0, p, d * d / (1 - p) - d + T0)
-    return rgb * old / peak
-
-
 def lin(a):
     return np.where(a <= .04045, a / 12.92, ((a + .055) / 1.055) ** 2.4)
 
@@ -138,126 +114,35 @@ def delin(a):
 
 
 # ------------------------------------------------------------------ the move
-# az    camera angle round the phone (0 looks at STORE, 90 BUILD, 180 SETUP, 270 LIVE)
-# rel   which side of the phone faces the camera (0 screen, 180 back, 270 edge)
-# r, z  camera distance and height, m;  lat  sideways offset once inside the tunnel
-# a?    anchor point on the phone (mm, phone space);  u, v  where that point sits in the frame, px
-# lens  mm on a 36 mm wide gate;  f?  focus point (mm, phone space);  stop  f-number
-XCROSS = 151.5
-if LAND:
-    KEYS = dict(
-        az=[(0, -2.0), (18, 1.5), (32, 87.5), (57, 92.0), (70, 177.5), (93, 182.0), (106, 267), (118, 269.5), (128, 270), (225, 270)],
-        rel=[(0, 14), (18, 21), (32, 163), (45, 168), (57, 176), (70, 243), (82, 252), (93, 262), (106, 344), (118, 351), (131, 360), (225, 360)],
-        r=[(0, 8.55), (8, 8.25), (18, 7.7), (32, 3.15), (45, 2.95), (57, 2.7), (70, 2.0), (82, 1.86), (93, 1.95), (106, 5.6), (118, 5.9), (131, 5.0),
-           (142, 2.45), (XCROSS, .0415), (157, -1.75), (163.5, -3.7), (170.5, -6.0), (177.5, -7.9), (184.5, -10.2), (191.5, -12.1), (199, -14.5), (206.5, -16.4), (213, -18.4), (225, -23.5)],
-        z=[(0, .64), (18, .62), (32, .50), (57, .56), (70, 1.02), (93, 1.10), (106, .84), (118, .80), (131, .78), (150, .82), (163, 1.12), (225, 1.12)],
-        ax=[(0, 0), (18, 0), (32, 0), (57, 0), (70, -20), (93, -20), (106, 0), (225, 0)],
-        ay=[(0, -74.8), (18, -74.8), (32, 74.8), (57, 74.8), (70, 34), (93, 24), (106, -30), (118, -30), (131, 3), (225, 3)],
-        u=[(0, 800), (18, 800), (32, 1000), (45, 1010), (57, 1020), (70, 468), (82, 465), (93, 470), (106, 790), (118, 800), (225, 800)],
-        v=[(0, 575), (18, 580), (32, 262), (45, 255), (57, 240), (70, 440), (93, 440), (106, 640), (118, 642), (131, 455), (225, 450)],
-        lens=[(0, 50), (118, 50), (131, 47), (150, 36), (225, 35)],
-        lat=[(0, 0), (148, 0), (163.5, .72), (177.5, -.72), (191.5, .72), (206.5, -.72), (214, -.15), (225, 0)],
-        fx=[(0, 0), (18, 0), (32, 14), (57, 14), (70, -36), (93, -36), (106, 0), (225, 0)],
-        fy=[(0, 0), (18, 0), (32, 45), (57, 45), (70, 30), (93, 30), (106, 10), (225, 0)],
-        fz=[(0, 4), (18, 4), (32, -6), (57, -6), (70, 0), (93, 0), (106, 4), (225, 4)],
-        stop=[(0, 2.8), (18, 2.8), (32, 2.6), (57, 2.6), (70, 3.4), (93, 3.4), (106, 1.8), (124, 1.8), (140, 4), (152, 9), (225, 9)],
-    )
-else:
-    KEYS = dict(
-        az=[(0, -2.0), (18, 1.5), (32, 87.5), (57, 92.0), (70, 177.5), (93, 182.0), (106, 267), (118, 269.5), (128, 270), (225, 270)],
-        rel=[(0, 14), (18, 21), (32, 163), (45, 168), (57, 176), (70, 243), (82, 252), (93, 262), (106, 344), (118, 351), (131, 360), (225, 360)],
-        r=[(0, 4.75), (8, 4.55), (18, 4.2), (32, 2.75), (45, 2.6), (57, 2.45), (70, 2.0), (82, 1.9), (93, 1.95), (106, 4.7), (118, 4.9), (131, 4.3),
-           (142, 2.3), (XCROSS, .0415), (157, -1.75), (163.5, -3.7), (170.5, -6.0), (177.5, -7.9), (184.5, -10.2), (191.5, -12.1), (199, -14.5), (206.5, -16.4), (213, -18.4), (225, -23.5)],
-        z=[(0, .64), (18, .62), (32, .50), (57, .56), (70, 1.02), (93, 1.10), (106, .84), (118, .80), (131, .78), (150, .82), (163, 1.12), (225, 1.12)],
-        ax=[(0, 0), (70, -20), (93, -20), (106, 0), (225, 0)],
-        ay=[(0, -74.8), (18, -74.8), (32, 74.8), (57, 74.8), (70, 34), (93, 24), (106, -74.8), (118, -74.8), (131, 3), (225, 3)],
-        u=[(0, 360), (32, 380), (57, 380), (70, 330), (93, 330), (106, 360), (225, 360)],
-        v=[(0, 822), (18, 828), (32, 300), (45, 292), (57, 280), (70, 560), (93, 560), (106, 835), (118, 830), (131, 600), (150, 560), (225, 540)],
-        lens=[(0, 74), (118, 74), (131, 64), (150, 46), (163, 36), (225, 36)],
-        lat=[(0, 0), (148, 0), (163.5, .95), (177.5, -.95), (191.5, .95), (206.5, -.95), (214, -.2), (225, 0)],
-        fx=[(0, 0), (18, 0), (32, 14), (57, 14), (70, -36), (93, -36), (106, 0), (225, 0)],
-        fy=[(0, 0), (18, 0), (32, 45), (57, 45), (70, 30), (93, 30), (106, 10), (225, 0)],
-        fz=[(0, 4), (18, 4), (32, -6), (57, -6), (70, 0), (93, 0), (106, 4), (225, 4)],
-        stop=[(0, 3.6), (18, 3.6), (32, 3.4), (57, 3.4), (70, 4), (93, 4), (106, 3), (124, 3), (140, 5), (152, 9), (225, 9)],
-    )
-TR = {k: track(v, 1.6 if k in ("r", "lat") else 2.2) for k, v in KEYS.items()}
-TR.update(
-    open=track([(0, 0), (131, 0), (146, 1.35), (225, 1.35)], 1.0),       # screen turning into the tunnel mouth
-    room=track([(0, 1), (100, 1), (118, 2.3), (225, 2.3)], 3),            # house lights
-    out=track([(0, 0), (101, 0), (118, 1), (225, 1)], 1.5),               # icons leaving the screen
-    white=track([(0, 0), (209, 0), (214, .05), (220, .5), (224.5, 1), (225, 1)], .9),
+# rel  which side of the phone faces the camera, degrees (0 screen, 180 back); the phone turns, the camera stays
+# r    camera distance, m
+CAM_Z, LENS = 1.32, 72.0                # level camera, frame slid down: verticals stay vertical
+HORIZON = 372                           # layout row of the horizon
+FPX = LENS / 36 * FW
+TR = dict(
+    rel=track([(0, 203), (8, 219), (15, 285), (23, 341), (34, 348), (52, 353), (71, 357)], 2.0),
+    r=track([(0, 5.95), (50, 5.95), (71, 6.45)], 3.0),
 )
-
-
-# lamps fade out while nothing they touch is in view; a dark lamp costs no render time
-SHOW = dict(
-    STORE=track([(0, 1), (30, 1), (44, 0), (225, 0)], 1.5), BUILD=track([(0, 0), (6, 0), (18, 1), (70, 1), (84, 0), (225, 0)], 1.5),
-    SETUP=track([(0, 0), (44, 0), (56, 1), (106, 1), (120, 0), (225, 0)], 1.5), LIVE=track([(0, 0), (80, 0), (92, 1), (152, 1), (156, 0), (225, 0)], 1),
-    tunnel=track([(0, 0), (126, 0), (132, 1), (225, 1)], 1), rig=track([(0, 1), (152, 1), (156, 0), (225, 0)], 1))
-
-
-def rotz(v, a):
-    c, s = math.cos(a), math.sin(a)
-    return Vector((v[0] * c - v[1] * s, v[0] * s + v[1] * c, v[2]))
-
-
-def phone_yaw(f):
-    return math.radians(TR["az"](f) - TR["rel"](f) + (360 if TR["rel"](f) > 180 else 0) * 0)
 
 
 def phone_matrix(f):
     """phone space (x right, y up, z out of the screen, metres) -> world"""
     base = Matrix(((1, 0, 0), (0, 0, -1), (0, 1, 0))).to_4x4()
-    return Matrix.Translation((0, 0, PH / 2 * MM)) @ Matrix.Rotation(phone_yaw(f), 4, "Z") @ base
+    return Matrix.Translation((0, 0, PH / 2 * MM)) @ Matrix.Rotation(math.radians(-TR["rel"](f)), 4, "Z") @ base
 
 
-def solve_aim(pos, point, u, v, fpx):
-    """yaw and pitch, no roll, that put `point` at layout pixel (u, v)"""
-    d = (Vector(point) - Vector(pos)).normalized()
-    uu, vv = (u - FW / 2) / fpx, (FH / 2 - v) / fpx
-    k = math.sqrt(1 + uu * uu + vv * vv)
-    p = math.asin(max(-1, min(1, d.z * k / math.sqrt(1 + vv * vv)))) - math.atan(vv)
-    fwd = math.cos(p) - vv * math.sin(p)
-    return math.atan2(d.y, d.x) - math.atan2(fwd, uu), p
+def cam_pos(f):
+    return Vector((0, -TR["r"](f), CAM_Z))
 
 
-def camera(f):
-    t = {k: fn(f) for k, fn in TR.items()}
-    a = math.radians(t["az"])
-    pos = Vector((t["r"] * math.sin(a), -t["r"] * math.cos(a), t["z"]))
-    pos += Vector((math.cos(a), math.sin(a), 0)) * -t["lat"]
-    fpx = t["lens"] / 36 * FW
-    m = phone_matrix(f)
-    straight = float(smooth(122, 131, f))
-    pitch_t = math.atan((t["v"] - FH / 2) / fpx)
-    if straight < 1:
-        yaw, pitch = solve_aim(pos, m @ Vector((t["ax"] * MM, t["ay"] * MM, 0)), t["u"], t["v"], fpx)
-        yaw = (yaw - a + math.pi) % (2 * math.pi) - math.pi + a
-        yaw, pitch = yaw + (a - yaw) * straight, pitch + (0 * pitch_t - pitch) * straight
-    else:
-        yaw, pitch = a, 0.0
-    q = Matrix.Rotation(yaw, 3, "Z") @ Matrix.Rotation(math.pi / 2 + pitch, 3, "X")
-    foc = m @ Vector((t["fx"] * MM, t["fy"] * MM, t["fz"] * MM))
-    view = q @ Vector((0, 0, -1))
-    d = max(.35, (foc - pos).dot(view))
-    d = d + (3.4 - d) * float(smooth(136, 152, f))
-    # portrait: slide the gate instead of tilting once the camera flies straight, verticals stay vertical
-    shift = float(smooth(122, 150, f)) * (t["v"] - FH / 2) / FW
-    return dict(pos=pos, rot=q, yaw=yaw, pitch=pitch, lens=t["lens"], fpx=fpx, focus=d, stop=t["stop"], shift=shift)
+def project(p, f):
+    """world point -> layout pixel"""
+    d = Vector(p) - cam_pos(f)
+    return FW / 2 + d.x / d.y * FPX, HORIZON - d.z / d.y * FPX
 
 
-def ray(cam, u, v):
-    d = Vector(((u - FW / 2) / cam["fpx"], (FH / 2 - v) / cam["fpx"] + 0, -1))
-    return cam["rot"] @ d
-
-
-def on_plane(cam, u, v, axis, value):
-    d = ray(cam, u, v)
-    return cam["pos"] + d * ((value - cam["pos"][axis]) / d[axis])
-
-
-def in_tunnel(f):
-    return TR["r"](f) < .0415
+def unproject(u, v, dist, f):
+    return cam_pos(f) + Vector(((u - FW / 2) / FPX, 1, (HORIZON - v) / FPX)) * dist
 
 
 # ------------------------------------------------------------------ mesh tools
@@ -467,8 +352,9 @@ def svg_cubics(d):
     return out
 
 
-def flatten(contours, xf=lambda q: q, steps=12):
-    """cubic contours -> polylines with inward mitred normals; outer rings run CCW, holes CW"""
+def flatten(contours, xf=lambda q: q, steps=12, clear=0.0):
+    """cubic contours -> polylines with inward mitred normals; outer rings run CCW, holes CW
+    clear: no curve point stays closer than this to a sharp corner, or the bevel there would fold over itself"""
     loops = []
     for segs in contours:
         pts = []
@@ -480,6 +366,13 @@ def flatten(contours, xf=lambda q: q, steps=12):
                 pts.append((1 - t) ** 3 * s0 + 3 * t * (1 - t) ** 2 * c0 + 3 * t * t * (1 - t) * c1 + t ** 3 * s1)
         pts = np.array([xf(q) for q in pts], float)
         pts = pts[np.linalg.norm(pts - np.roll(pts, 1, 0), axis=1) > 1e-7]
+        if clear:
+            a, b = pts - np.roll(pts, 1, 0), np.roll(pts, -1, 0) - pts
+            turn = np.sum(a * b, 1) / (np.linalg.norm(a, axis=1) * np.linalg.norm(b, axis=1))
+            sharp = turn < math.cos(math.radians(25))
+            if sharp.any():
+                near = np.linalg.norm(pts[:, None] - pts[sharp][None], axis=2).min(1) < clear
+                pts = pts[sharp | ~near]
         loops.append(pts)
     areas = [float(np.sum(l[:, 0] * np.roll(l[:, 1], -1) - l[:, 1] * np.roll(l[:, 0], -1))) / 2 for l in loops]
     if areas[int(np.argmax(np.abs(areas)))] < 0:
@@ -583,14 +476,6 @@ class Mat:
         return self.m
 
 
-LIVE_VALUES = []   # (socket or light, base value, function of frame)
-HIDDEN = []        # (object, function of frame -> not rendered)
-
-
-def anim(owner, base, fn):
-    LIVE_VALUES.append((owner, base, fn))
-
-
 def simple(name, color, rough, metal=0.0, spec=.5, **kw):
     m = Mat(name)
     return m.out(m("BsdfPrincipled", Base_Color=color, Roughness=rough, Metallic=metal, Specular_IOR_Level=spec, **kw))
@@ -607,72 +492,6 @@ def img(name, arr):
     im.update()
     im.pack()
     return im
-
-
-def load_rgb(path, size=None):
-    im = Image.open(path).convert("RGBA")
-    bg = Image.new("RGBA", im.size, (255, 255, 255, 255))
-    bg.alpha_composite(im)
-    im = bg.convert("RGB")
-    if size:
-        im = im.resize(size, Image.LANCZOS)
-    return lin(np.asarray(im, np.float32) / 255)
-
-
-def m_floor():
-    m = Mat("floor")
-    p = m("NewGeometry").outputs["Position"]
-    big, mid = m.noise(p, .55, 4, .55), m.noise(p, 3.1, 5, .62)
-    wet = m.f("ADD", m.f("MULTIPLY", big, .62), m.f("MULTIPLY", mid, .38))
-    fine = m.noise(p, 46, 2)
-    rough = m.f("ADD", m.ramp(wet, .40, .62, .055, .25), m.f("MULTIPLY", fine, .03))
-    chips = m("TexVoronoi", {"feature": "F1"}, Vector=p, Scale=38.0)
-    c = m("SeparateColor", Color=chips.outputs["Color"]).outputs[0]
-    spark = m.f("MULTIPLY", m.ramp(c, .72, 1.0), m.ramp(chips.outputs["Distance"], .42, .18))
-    base = m.mix(m.f("MULTIPLY", spark, .55), tuple(x * .8 for x in INK), (.030, .040, .052))
-    bump = m("Bump", Strength=.10, Distance=.004, Height=m.noise(p, 2.2, 3)).outputs[0]
-    return m.out(m("BsdfPrincipled", Base_Color=base, Roughness=rough, IOR=1.46, Normal=bump))
-
-
-def m_slat():
-    m = Mat("slat")
-    p = m("NewGeometry").outputs["Position"]
-    rnd = m("ObjectInfo").outputs["Random"]
-    grain = m.noise(m.scaled(p, (30, 30, 1.6)), 2.0, 5, .65)
-    col = m.mix(grain, (.024, .030, .040), (.066, .078, .098))
-    return m.out(m("BsdfPrincipled", Base_Color=col, Roughness=m.ramp(grain, .3, .8, .36, .52), Specular_IOR_Level=.4,
-                   Normal=m("Bump", Strength=.25, Distance=.002, Height=grain).outputs[0]))
-
-
-def m_acrylic(gain, fn=lambda f: 1.0):
-    """opal acrylic sign face: even, a touch dimmer on the rounded lip and seen in the wet floor"""
-    m = Mat("acrylic")
-    g = m("NewGeometry")
-    tc = m("TexCoord").outputs["Object"]
-    nz = m("SeparateXYZ", Vector=m("TexCoord").outputs["Normal"]).outputs[2]
-    y = m("SeparateXYZ", Vector=tc).outputs[1]
-    face = m.f("MULTIPLY", m.ramp(nz, .15, 1.0, .22, 1.0), m.ramp(y, -.7, .7, .72, 1.10, False))
-    glossy = m("LightPath").outputs["Is Glossy Ray"]
-    lamp = m("Value").outputs[0]
-    anim(lamp, gain, fn)
-    st = m.f("MULTIPLY", m.f("MULTIPLY", face, lamp), m.ramp(glossy, 0, 1, 1, .22, False))
-    return m.out(m("BsdfPrincipled", Base_Color=(.55, .58, .62), Roughness=.16, Emission_Color=(.88, .945, 1.0), Emission_Strength=st))
-
-
-def m_emit(name, col, st, glossy=1.0, fn=None, sample="NONE", eye=False, low=None):
-    m = Mat(name)
-    v = m("Value")
-    v.outputs[0].default_value = st
-    if fn:
-        anim(v.outputs[0], st, fn)
-    s = v.outputs[0]
-    if glossy != 1:
-        s = m.f("MULTIPLY", s, m.ramp(m("LightPath").outputs["Is Glossy Ray"], 0, 1, 1, glossy, False))
-    if low is not None:       # the run along the floor glows less: captions sit down there
-        s = m.f("MULTIPLY", s, m.ramp(m("SeparateXYZ", Vector=m("NewGeometry").outputs["Position"]).outputs[2], .10, .75, low, 1.0))
-    if eye:
-        s = m.f("MULTIPLY", s, m.f("SUBTRACT", 1.0, m("LightPath").outputs["Is Diffuse Ray"]))
-    return m.out(m("Emission", Color=col, Strength=s), sample)
 
 
 def m_titan():
@@ -721,20 +540,9 @@ DW, DH = (PW - 6.7) * MM, (PH - 6.7) * MM   # lit display, m
 def m_screen():
     m = Mat("screen")
     o = m("SeparateXYZ", Vector=m("TexCoord").outputs["Object"])
-    x, y = o.outputs[0], o.outputs[1]
-    uv = m("CombineXYZ", X=m.f("ADD", m.f("DIVIDE", x, DW), .5), Y=m.f("ADD", m.f("DIVIDE", y, DH), .5)).outputs[0]
+    uv = m("CombineXYZ", X=m.f("ADD", m.f("DIVIDE", o.outputs[0], DW), .5), Y=m.f("ADD", m.f("DIVIDE", o.outputs[1], DH), .5)).outputs[0]
     pic = m("TexImage", {"image": img("wallpaper", wallpaper()), "extension": "EXTEND", "interpolation": "Cubic"}, Vector=uv).outputs[0]
-    glass = m("BsdfPrincipled", Base_Color=(.0015, .002, .003), Roughness=.028, IOR=1.5, Emission_Color=pic, Emission_Strength=1.0)
-    op = m("Value").outputs[0]
-    anim(op, 1, TR["open"])
-    q = m.f("POWER", m.f("ADD", m.f("POWER", m.f("ABSOLUTE", m.f("DIVIDE", x, DW / 2)), 4.0), m.f("POWER", m.f("ABSOLUTE", m.f("DIVIDE", y, DH / 2)), 4.0)), .25)
-    e = m.f("SUBTRACT", q, op)
-    hole = m.ramp(e, -.004, 0.0, 1, 0)
-    rim = m.f("MULTIPLY", m.f("EXPONENT", m.f("MULTIPLY", m.f("POWER", m.f("DIVIDE", e, .016), 2.0), -1.0)), m.ramp(op, .0, .05, 0, 7.0))
-    ring = m("Emission", Color=(.86, .94, 1), Strength=rim)
-    pos = m("VectorMath", {"operation": "ADD"}, i0=m("NewGeometry").outputs["Position"], i1=tuple(TUNNEL)).outputs[0]
-    port = m("BsdfRayPortal", Color=(1, 1, 1), Position=pos)
-    return m.out(m("AddShader", i0=m("MixShader", i0=hole, i1=glass, i2=port), i1=ring))
+    return m.out(m("BsdfPrincipled", Base_Color=(.0015, .002, .003), Roughness=.03, IOR=1.5, Specular_IOR_Level=.28, Emission_Color=pic, Emission_Strength=1.0))
 
 
 # ------------------------------------------------------------------ pictures
@@ -802,7 +610,7 @@ def wallpaper(w=1296, h=2858):
     img_ *= 1 - pill
     r = np.hypot(px - 6.7, py - 65.55)
     img_ += (np.clip((1.45 - r) * s, 0, 1) * np.clip(r / 1.45, 0, 1) ** 2)[..., None] * np.array((.004, .007, .016), np.float32)
-    return untone(img_.astype(np.float32), .88)
+    return np.minimum(img_ * 1.25, .95).astype(np.float32)
 
 
 # ------------------------------------------------------------------ icons on the home screen
@@ -810,74 +618,61 @@ ICON = 12.0
 GX = [-21.6, -7.2, 7.2, 21.6]
 DOCK_Y = -58.6
 SLOTS = [(GX[i % 4], 50.0 - 17.2 * (i // 4)) for i in range(12)] + [(x, DOCK_Y) for x in GX]
-PICK = list(range(12)) + [12, 3, 6, 9]       # 13 pictures for 16 places
+FACE = float(lin(np.array(0xd9 / 255)))        # plain front, #d9d9d9; the real icon is laid over it later
 
-# where each block floats at frame 118: layout pixel, distance from the lens, yaw, pitch, roll
-if LAND:
-    FLOAT = [(470, 300, 6.9, 24, -10, -9), (585, 455, 5.2, 30, 8, 8), (1035, 330, 6.8, -28, -12, 10), (1165, 300, 7.6, -20, 10, -12),
-             (365, 560, 5.0, 34, -14, 12), (1010, 560, 4.9, -32, 10, -9), (1200, 500, 5.6, -36, -8, 14), (250, 330, 7.4, 26, 12, 14),
-             (520, 690, 4.7, 22, 18, -14), (1110, 730, 4.6, -24, 18, 12), (1375, 390, 5.0, -30, 14, -16), (640, 330, 8.0, 14, -6, 12),
-             (215, 760, 3.5, 30, 16, -10), (1370, 760, 3.2, -34, 12, 14), (-10, 330, 2.3, 38, -10, 18), (1580, 640, 2.0, -30, -16, -20)]
-else:
-    FLOAT = [(120, 420, 5.8, 24, -10, -9), (165, 610, 4.6, 30, 8, 8), (590, 400, 5.9, -28, -12, 10), (640, 520, 6.6, -20, 10, -12),
-             (80, 735, 4.6, 34, -14, 12), (560, 640, 4.2, -32, 10, -9), (655, 740, 4.6, -36, -8, 14), (70, 520, 6.4, 26, 12, 14),
-             (185, 745, 5.4, 22, 18, -14), (535, 760, 5.3, -24, 18, 12), (690, 330, 5.0, -30, 14, -16), (215, 330, 7.0, 14, -6, 12),
-             (105, 300, 7.6, 30, 16, -10), (650, 285, 7.0, -34, 12, 14), (-10, 640, 2.0, 38, -10, 18), (735, 600, 1.9, -30, -16, -20)]
+# take-off frame, resting place (layout pixel, metres from the lens), yaw, pitch, roll; no block leans more than 25 degrees
+FLY = [(23.0, 190, 205, 4.20, 8, -7, -7), (26.5, 352, 112, 5.10, 12, 6, 6), (25.0, 848, 118, 5.05, -13, 7, -6), (22.0, 1012, 212, 4.15, -16, -8, 7),
+       (28.5, 92, 405, 3.50, 8, -4, 6), (32.0, 322, 322, 4.75, 11, -8, -9), (30.5, 882, 328, 4.75, -12, -7, 8), (27.5, 1110, 415, 3.45, -19, 8, -7),
+       (35.0, 232, 478, 4.05, 15, -9, 8), (35.6, 388, 470, 5.05, 9, -6, -5), (36.0, 806, 470, 5.05, -10, 9, 6), (34.0, 976, 488, 4.00, -16, -8, -8),
+       (37.0, 98, 958, 3.10, 9, -7, -8), (31.5, 318, 1016, 3.05, 12, -10, 7), (36.4, 886, 1010, 3.10, -13, -9, -7), (33.0, 1102, 962, 3.05, -18, 8, 8)]
+FLIGHT = 14.0
 
 
 def icon_state(i, f):
-    """world matrix parts, scale and self-glow of block i"""
+    """place, turn, scale and screen glow of block i"""
+    t0, u, v, d, yw, pt, rl = FLY[i]
     sx, sy = SLOTS[i]
     m = phone_matrix(f)
     home = m @ Vector((sx * MM, sy * MM, (PD / 2 + .03) * MM))
-    hq = m.to_quaternion()
-    delay = [.30, .12, .16, .34, .20, .05, .08, .26, .02, .0, .22, .28, .06, .10, .0, .04][i]
-    e = float(smooth(delay, delay + .64, TR["out"](f)))
-    u, v, d, yw, pt, rl = FLOAT[i]
-    c = camera(118)
-    dirn = ray(c, u, v)
-    goal = c["pos"] + dirn * d
-    s = f - 118
+    e = float(smooth(0, 1, (f - t0) / FLIGHT))
     ph = i * 2.399
-    goal = rotz(goal, math.radians(.42) * s) if goal.x > -2.5 else goal
-    goal.y *= 1 + .9 * float(smooth(126, 146, f))                # they part to let the camera through
-    goal.z += .035 * math.sin(s * .11 + ph)
-    lift = 4 * e * (1 - e)
-    pos = home.lerp(goal, e) + Vector((-.55 * lift, 0, .10 * lift))
-    face = c["rot"].to_quaternion()
-    gq = face @ Quaternion((0, 1, 0), math.radians(yw + 9 * math.sin(s * .075 + ph))) @ Quaternion((1, 0, 0), math.radians(pt + 7 * math.sin(s * .062 + ph * 1.7))) \
-        @ Quaternion((0, 0, 1), math.radians(rl + .25 * s * (1 if i % 2 else -1)))
-    q = hq.slerp(gq, float(smooth(.05, 1, e)))
-    k = 1 + .85 * float(smooth(0, .8, e))
-    return pos, q, (k, k, k * max(.004, float(smooth(0, .22, e)))), 1 - .66 * float(smooth(.05, .8, e))
+    side = -1 if u < FW / 2 else 1
+    away = max(0.0, f - 49.5 - 1.6 * (.5 + .5 * math.sin(ph * 1.9)))
+    goal = unproject(u, v, d, 50)
+    goal += Vector((side * (.00034 * d * away ** 2.2), 0, .03 * math.sin(f * .10 + ph)))
+    front = home + (m.to_3x3() @ Vector((0, 0, 1))) * .9 + Vector((side * .06, 0, .05))      # lift straight off the glass first
+    pos = home * (1 - e) ** 2 + front * (2 * e * (1 - e)) + goal * e * e
+    sway = float(smooth(.4, 1, e))
+    gq = Matrix(((1, 0, 0), (0, 0, -1), (0, 1, 0))).to_quaternion() @ Quaternion((0, 1, 0), math.radians(yw + 2.5 * sway * math.sin(f * .085 + ph))) \
+        @ Quaternion((1, 0, 0), math.radians(pt + 2 * sway * math.sin(f * .07 + ph * 1.7))) @ Quaternion((0, 0, 1), math.radians(rl))
+    q = m.to_quaternion().slerp(gq, float(smooth(.08, 1, e)))
+    k = 1 + .42 * float(smooth(0, 1, e))
+    return pos, q, (k, k, k * max(.004, float(smooth(0, .16, e)))), 1 - float(smooth(.0, .30, e))
 
 
-def m_icon(k):
-    path = os.path.join(HERE, "icons", f"{k:02d}.png")
-    a = load_rgb(path, (512, 512))
-    edge = np.concatenate([a[6:14].reshape(-1, 3), a[-14:-6].reshape(-1, 3), a[:, 6:14].reshape(-1, 3), a[:, -14:-6].reshape(-1, 3)])
-    side = np.median(edge, 0) * .72 + .012
-    m = Mat(f"icon{k:02d}")
-    tc = m("TexCoord")
-    o = m("SeparateXYZ", Vector=tc.outputs["Object"])
-    uv = m("CombineXYZ", X=m.f("ADD", m.f("DIVIDE", o.outputs[0], ICON * MM), .5), Y=m.f("ADD", m.f("DIVIDE", o.outputs[1], ICON * MM), .5)).outputs[0]
-    pic = m("TexImage", {"image": img(f"icon{k:02d}", untone(a, .90)), "extension": "EXTEND", "interpolation": "Cubic"}, Vector=uv).outputs[0]
-    front = m.ramp(o.outputs[2], -.62 * MM, -.42 * MM)            # print covers the face and its rounded lip
-    glow = m("ObjectInfo").outputs["Alpha"]
-    base = m.mix(front, tuple(float(c) for c in side), pic)
-    lit = m.f("MULTIPLY", glow, front)
-    base = m.mix(m.f("SUBTRACT", 1.0, glow), (0, 0, 0), base)
-    return m.out(m("BsdfPrincipled", Base_Color=base, Roughness=.32, Coat_Weight=1.0, Coat_Roughness=.03, Coat_IOR=1.52, Emission_Color=pic, Emission_Strength=lit))
+def icon_uv(m):
+    o = m("SeparateXYZ", Vector=m("TexCoord").outputs["Object"])
+    return m.f("ADD", m.f("DIVIDE", o.outputs[0], ICON * MM), .5), m.f("SUBTRACT", .5, m.f("DIVIDE", o.outputs[1], ICON * MM))
 
 
 def build_icons(coll):
-    mats = [m_icon(k) for k in range(13)]
-    t = 3.6
-    prof = arc(.9, -t, 0, -t + .9, 2.0, 6, "d") + [(0, -.95)] + arc(0, -.95, .95, 0, 2.0, 8)[1:] + [(1.6, 0)]
+    m = Mat("icon_front")
+    glow = m("ObjectInfo").outputs["Alpha"]
+    grey = (FACE,) * 3
+    fine = m.noise(m("TexCoord").outputs["Object"], 700, 2)
+    front = m.out(m("BsdfPrincipled", Base_Color=m.mix(m.f("SUBTRACT", 1.0, glow), (0, 0, 0), grey), Roughness=.55, Specular_IOR_Level=.25, Emission_Color=grey, Emission_Strength=glow,
+                    Normal=m("Bump", Strength=.03, Distance=.0002, Height=fine).outputs[0]))
+    body = simple("icon_body", (.78, .79, .81), .30, spec=.5)
+    t = 3.0
+    rim = arc(.7, -t, 0, -t + .7, 2.0, 6, "d") + [(0, -.75)]
+    lip = arc(0, -.55, .55, 0, 2.0, 8) + [(.9, 0)]
+    prof = rim + lip
+    pm = [0] * len(rim) + [1] * (len(lip) - 1)
     out = []
-    for i, k in enumerate(PICK):
-        ob = sweep(f"icon_{i:02d}", rrect(ICON, ICON, 4.1, 2.5, 18), prof, [mats[k]], caps=(0, 0))
+    for i in range(16):
+        ob = sweep(f"icon_{i:02d}", rrect(ICON, ICON, 4.1, 2.5, 20), prof, [body, front], pmat=pm, caps=(0, 1))
         ob.rotation_mode = "QUATERNION"
+        ob.pass_index = i
         coll.objects.link(ob)
         out.append(ob)
     return out
@@ -887,8 +682,8 @@ def build_icons(coll):
 def build_phone(coll):
     root = bpy.data.objects.new("phone", None)
     link(root)
-    ti, back = m_titan(), m_back("back_glass", .31, (.0018, .0240, .084))
-    gloss = m_back("plateau_glass", .10, (.0014, .0125, .038))
+    ti, back = m_titan(), m_back("back_glass", .31, (.0008, .0085, .0330))
+    gloss = m_back("plateau_glass", .10, (.0007, .0050, .0170))
     black = simple("bezel", (.0012, .0016, .0022), .03, spec=.5)
     dark = simple("cavity", (.002, .002, .003), .6)
     made = []
@@ -1009,22 +804,9 @@ def build_phone(coll):
     return root
 
 
-# ------------------------------------------------------------------ showroom
-WALL = {"STORE": (0, 1, 5.6), "BUILD": (90, 0, -7.4), "SETUP": (180, 1, -9.8), "LIVE": (270, 0, 6.0)}   # camera angle, axis, position
-HERO = {"STORE": 8, "BUILD": 45, "SETUP": 82, "LIVE": 118}
-if LAND:
-    SIGN = {"STORE": (800, 150, 140), "BUILD": (655, 150, 116), "SETUP": (958, 168, 98), "LIVE": (800, 142, 166)}   # centre x, centre y, cap height (px)
-    GATE = {"STORE": ((800, 700, -22), (800, 530, 50)), "LIVE": ((800, 760, -40), (800, 520, 30))}               # centre x, half width, top: nearest / farthest
-else:
-    SIGN = {"STORE": (360, 196, 96), "BUILD": (345, 172, 84), "SETUP": (420, 230, 66), "LIVE": (360, 196, 128)}
-    GATE = {"STORE": ((360, 372, 62), (360, 340, 92)), "LIVE": ((360, 372, 62), (360, 326, 92))}
-CEIL = 5.4
-DIM = track([(0, 1), (130, 1), (143, .0), (225, .0)], 1.5)     # the LIVE sign goes out as the camera dives into the screen
-GATE_L = (6.0, 2.6, 1.25, .62)      # radiance of the four frames, front to back
-
-
 def load_font():
     """outlines of the capitals used, as SVG paths, plus cap height"""
+    import pathops
     from fontTools.pens.svgPathPen import SVGPathPen
     from fontTools.ttLib import TTFont
     from fontTools.varLib.instancer import instantiateVariableFont
@@ -1038,276 +820,92 @@ def load_font():
     if "fvar" in f:
         f = instantiateVariableFont(f, {a.axisTag: min(max(FONT_AXES.get(a.axisTag, a.defaultValue), a.minValue), a.maxValue) for a in f["fvar"].axes})
     gs, cm, out = f.getGlyphSet(), f.getBestCmap(), {}
-    for ch in sorted(set("STOREBUILDSETUPLIVE")):
-        pen = SVGPathPen(gs)
-        gs[cm[ord(ch)]].draw(pen)
+    for ch in sorted(set(WORD)):
+        shape = pathops.Path()
+        gs[cm[ord(ch)]].draw(shape.getPen(glyphSet=gs))
+        shape.simplify()                       # variable fonts draw some letters from overlapping strokes; weld them
+        pen = SVGPathPen(None, ntos=lambda v: f"{v:.3f}")
+        shape.draw(pen)
         out[ch] = svg_cubics(re.sub(r"(?<=\d)-", " -", pen.getCommands()))
     ys = [q[1] for sg in out["E"] for c in sg for q in c]
     return out, max(ys) - min(ys)
 
 
 # ink-to-ink gaps in thousandths of the cap height, set by eye pair by pair
-KERN = {"ST": 140, "TO": 122, "OR": 195, "RE": 178, "BU": 201, "UI": 242, "IL": 242, "LD": 151, "SE": 195, "ET": 134, "TU": 160, "UP": 239, "LI": 163, "IV": 143, "VE": 143}
+KERN = {"ST": 95, "TO": 62, "OR": 122, "RE": 112}
 
 
-def basis_wall(deg):
-    """x = camera right, y = up, z = towards the camera, for a wall seen from camera angle `deg`"""
-    a = math.radians(deg)
-    return Matrix(((math.cos(a), 0, math.sin(a)), (math.sin(a), 0, -math.cos(a)), (0, 1, 0))).to_4x4()
-
-
-def build_sign(word, mats):
-    deg, axis, at = WALL[word]
-    cam = camera(HERO[word])
-    s = 1 if at > 0 else -1
-    face = at - s * .30
-    u, v, cap = SIGN[word]
-    c, t, b = (on_plane(cam, u, y, axis, face) for y in (v, v - cap / 2, v + cap / 2))
+def build_word(mat):
+    """solid painted blocks standing on the floor"""
     glyphs, capu = load_font()
-    k = (t.z - b.z) / capu
+    h = WORD_HEIGHT * PH * MM
+    k = h / capu
     pen, put = 0.0, []
-    for i, ch in enumerate(word):
+    for i, ch in enumerate(WORD):
         xs = [q[0] for ct in glyphs[ch] for sg in ct for q in sg]
-        pen += KERN.get(word[i - 1] + ch, 180) * capu / 1000 if i else 0
+        pen += KERN.get(WORD[i - 1] + ch, 110) * capu / 1000 if i else 0
         put.append((ch, pen - min(xs)))
         pen += max(xs) - min(xs)
-    W = pen
-    M = Matrix.Translation(c) @ basis_wall(deg)
-    e = t.z - b.z                    # trims keep their proportion to the letter
-    d, rim = .10, .020 * e           # depth of the letter, width of the metal lip
+    deep, b = .20, .006
+    edge = [(b, -deep)] + arc(b, -deep, 0, -deep + b, 2, 5, "d")[1:] + arc(0, -b, b, 0, 2, 5) + [(b * 2.2, 0)]
     for ch, dx in put:
-        loops = flatten(glyphs[ch], lambda q: ((q[0] + dx - W / 2) * k, (q[1] - capu / 2) * k))
-        shell = [(.004, -d), (.001, -d + .001), (0, -d + .004), (0, -.005), (.0015, -.0015), (.005, 0), (rim, 0), (rim, -.02)]
-        face_ = [(rim + .002, -.02), (rim + .002, .004), (rim + .0035, .0085), (rim + .007, .011), (rim + .012, .012)]
-        halo = [(.022 * e, -d - .004)]
-        ob = solid(f"sign_{word}_{ch}", loops, [(shell, 0, 0), (face_, 1, 1), ([(.004, -d), (.02 * e, -d)], 0, 0), (halo, 2, -1)], [mats["trim"], mats["face"], mats["halo"]])
-        ob.matrix_world = M
-        SIGNS.objects.link(ob)
-    # one long soft lamp placed where the metal lip mirrors it into the lens
-    d_ = (c - cam["pos"]).normalized()
-    n_ = (M.to_3x3() @ Vector((0, 0, 1))).normalized()
-    r_ = d_ - 2 * d_.dot(n_) * n_
-    area("sign_key", aim(c + r_ * 4.2, c), W * k * 1.1, .5, 1.6, (.80, .91, 1.0), 180, SIGNS, fn=SHOW[word])
-    return W * k
+        loops = flatten(glyphs[ch], lambda q: ((q[0] + dx - pen / 2) * k, q[1] * k), 20, b * 2.6)
+        low = min(float(p[:, 1].min()) for p, _ in loops)
+        ob = solid(f"word_{ch}", loops, [(edge, 0, 1), ([(b, -deep)], 0, -1)], [mat])
+        ob.matrix_world = Matrix.Translation((0, WORD_BEHIND, -low)) @ Matrix(((1, 0, 0), (0, 0, -1), (0, 1, 0))).to_4x4()
+    return pen * k
 
 
-LEDC = (.78, .905, 1.0)
-LED_LIGHT = {}     # material key -> radiance and dimmer of its bar lamps
-
-
-def led_loop(name, w, h, r, mats, M, led="led"):
-    """thin LED line in a dark aluminium channel; local z faces the viewer"""
-    a = sweep(name + "_ch", rrect(w, h, r, 2.4, 22), [(-.012, -.045), (-.012, .024), (.028, .024), (.028, -.045)], [mats["channel"]], closed=True, scale=1, sharp=30)
-    b = sweep(name + "_led", rrect(w, h, r, 2.4, 14), [(.002, .026), (.0145, .026)], [mats[led]], scale=1, sharp=30)
-    a.matrix_world = b.matrix_world = M
-    # the strip you see only shows up to the eye and in reflections; four plain bar lamps do its lighting, which is far cleaner
-    L, fn = LED_LIGHT[led]
-    out = [a, b]
-    for x, y, ww, hh in ((0, h / 2, w - 2 * r, .0125), (0, -h / 2, w - 2 * r, .0125), (-w / 2, 0, .0125, h - 2 * r), (w / 2, 0, .0125, h - 2 * r)):
-        ob = area("bar", M @ Matrix.Translation((x * .996, y * .996, .03)) @ Matrix.Rotation(math.pi, 4, "Y"), ww, hh, L, (.42, .70, 1.0), fn=fn)
-        ob.visible_glossy = False
-        out.append(ob)
-    return out
-
-
-def area(name, M, w, h, L, color=(1, 1, 1), spread=180, coll=None, cam_vis=False, fn=None, shape="RECTANGLE"):
-    """area light with a given radiance, so a bigger box is not a brighter one"""
-    ld = bpy.data.lights.new(name, "AREA")
-    ld.shape, ld.size, ld.size_y, ld.color = shape, w, h, color
-    ld.spread = math.radians(spread)
-    ld.energy = L * w * h * math.pi
-    ob = link(bpy.data.objects.new(name, ld))
-    ob.matrix_world = M
-    ob.visible_camera = cam_vis
-    if coll:
-        ob.light_linking.receiver_collection = coll
-    if fn:
-        anim(ld, ld.energy, fn)
-        HIDDEN.append((ob, lambda f: fn(f) < 2e-3))
-    return ob
-
-
+# ------------------------------------------------------------------ studio
 def aim(pos, target, roll=0.0):
     """matrix whose -Z looks from pos to target"""
     d = (Vector(target) - Vector(pos)).normalized()
     return Matrix.Translation(pos) @ d.to_track_quat("-Z", "Y").to_matrix().to_4x4() @ Matrix.Rotation(roll, 4, "Z")
 
 
-def slat_wall(deg, axis, at, lo, hi, mat, mat_back):
-    s = 1 if at > 0 else -1
-    pitch, wd, dp = .118, .060, .055
-    n = int((hi - lo) / pitch)
-    b = .004
-    v, f = [], []
-    sec = [(-wd / 2, 0), (-wd / 2, dp - b), (-wd / 2 + b, dp), (wd / 2 - b, dp), (wd / 2, dp - b), (wd / 2, 0)]
-    M = basis_wall(deg)
-    org = Vector((0, 0, 0))
-    org[axis] = at
-    mid = (lo + hi) / 2
-    org[1 - axis] = mid
-    for i in range(n):
-        x = (i - (n - 1) / 2) * pitch
-        k = len(v)
-        for z in (.05, CEIL):
-            v += [org + M @ Vector((x + px, z, pz)) for px, pz in sec]
-        for j in range(5):
-            f.append((k + j, k + j + 1, k + j + 7, k + j + 6)[::-1])
-    mesh_ob("slats", v, f, [mat], sharp=20)
-    hw = (hi - lo) / 2 + .2
-    q = [org + M @ Vector(p) for p in ((-hw, 0, -.002), (hw, 0, -.002), (hw, CEIL, -.002), (-hw, CEIL, -.002))]
-    mesh_ob("wall", q, [(0, 1, 2, 3)], [mat_back])
-    return org, M
+def area(name, M, w, h, L, color=(1, 1, 1), coll=None):
+    """area light with a given radiance, so a bigger box is not a brighter one"""
+    ld = bpy.data.lights.new(name, "AREA")
+    ld.shape, ld.size, ld.size_y, ld.color = "RECTANGLE", w, h, color
+    ld.energy = L * w * h * math.pi
+    ob = link(bpy.data.objects.new(name, ld))
+    ob.matrix_world = M
+    ob.visible_camera = False
+    if coll:
+        ob.light_linking.receiver_collection = coll
+    return ob
 
 
-SIGNS = None
-
-
-def build_room():
-    global SIGNS
-    SIGNS = bpy.data.collections.new("signs")
-    bpy.context.scene.collection.children.link(SIGNS)
-    floor, slat = m_floor(), m_slat()
-    backing = simple("wall_back", (.006, .0075, .010), .6)
-    ceil = simple("ceiling", (.006, .007, .009), .7)
-    mesh_ob("floor", [(-7.6, -10, 0), (6.2, -10, 0), (6.2, 5.8, 0), (-7.6, 5.8, 0)], [(0, 1, 2, 3)], [floor])
-    mesh_ob("ceiling", [(-7.6, -10, CEIL), (-7.6, 5.8, CEIL), (6.2, 5.8, CEIL), (6.2, -10, CEIL)], [(0, 1, 2, 3)], [ceil])
-    mats = dict(trim=simple("sign_trim", (.22, .24, .27), .22, 1.0), 
-                channel=simple("channel", (.02, .022, .026), .35, .8))
-    # each frame of a gate is a little dimmer than the one in front of it; the LIVE gate wakes up while the camera is on its way there
-    lamps = {"STORE": track([(0, 1), (36, 1), (62, 0), (225, 0)], 2), "LIVE": track([(0, 0), (62, 0), (104, 1), (225, 1)], 2)}
-    for w, fn in lamps.items():
-        for i in range(4):
-            mats[f"led_{w}_{i}"] = m_emit(f"led_{w}_{i}", LEDC, GATE_L[i], .32, fn, eye=True)
-            LED_LIGHT[f"led_{w}_{i}"] = (GATE_L[i] * 1.2, fn)
-    span = {"STORE": (-7.4, 6.0), "SETUP": (-7.4, 6.0), "BUILD": (-9.8, 5.6), "LIVE": (-9.8, 5.6)}
-    wash = {"STORE": 1.0, "BUILD": 1.0, "SETUP": 1.3, "LIVE": 1.0}
-    for word, (deg, axis, at) in WALL.items():
-        org, M = slat_wall(deg, axis, at, *span[word], slat, backing)
-        cam = camera(HERO[word])
-        mid = on_plane(cam, SIGN[word][0], 300, axis, at)
-        right = (M @ Vector((1, 0, 0))).normalized()
-        cx = (mid - org).dot(right)
-        # grazing light: short linear lamps in a floor cove and a ceiling cove, fading away from the sign
-        for i in range(-2, 3):
-            g = math.exp(-(i / 1.15) ** 2) * wash[word]
-            for z, dz, dw, L in ((.02, 1, .20, 9), (.02, 1, .80, 80), (CEIL - .03, -1, .6, 26)):
-                p = org + M @ Vector((cx + i * 2.0, z, dw))
-                T = aim(p, p + Vector((0, 0, dz)) - (M @ Vector((0, 0, 1))).normalized() * .10)
-                ob = area("wash", T, 1.95, .05, L * g, (.25, .52, .88), 150, fn=lambda f, w=word: TR["room"](f) * SHOW[w](f))
-                # long side along the wall
-                xax = ob.matrix_world.to_3x3() @ Vector((1, 0, 0))
-                if abs(xax.dot(right)) < .7:
-                    ob.matrix_world = T @ Matrix.Rotation(math.pi / 2, 4, "Z")
-                ob.visible_glossy = False
-        dim = DIM if word == "LIVE" else (lambda f: 1.0)
-        build_sign(word, dict(mats, face=m_acrylic(1.12, dim), halo=m_emit("sign_halo", (.52, .76, 1.0), 15, fn=dim)))
-        if word in GATE:
-            near, far = GATE[word]
-            s = 1 if at > 0 else -1
-            for i in range(4):
-                t = i / 3
-                plane = 2.45 + t * (abs(at) - .10 - 2.45)
-                u, hw, top = (near[j] + (far[j] - near[j]) * (t ** .8) for j in range(3))
-                a, b, c = on_plane(cam, u - hw, 300, axis, s * plane), on_plane(cam, u + hw, 300, axis, s * plane), on_plane(cam, u, top, axis, s * plane)
-                w, h = (b - a).length, c.z - .012
-                cc = (a + b) / 2
-                cc.z = h / 2 + .012
-                hide = (lambda f: f > 72) if word == "STORE" else (lambda f: f < 50)
-                for ob in led_loop(f"gate_{word}_{i}", w, h, min(w, h) * .16, mats, Matrix.Translation(cc) @ basis_wall(deg), f"led_{word}_{i}"):
-                    HIDDEN.append((ob, hide))
-    return mats
-
-
-# ------------------------------------------------------------------ studio lights that travel with the camera (seen by the phone and icons only)
-def on(*keys, s=3):
-    return track(keys, s)
-
-
-def build_rig(coll):
-    rig = bpy.data.objects.new("rig", None)
-    link(rig)
-    W = (.90, .955, 1.0)
-    C = (.42, .68, 1.0)
-
-    def strip(name, pos, tgt, w, h, L, fn=None, col=W, spread=180):
-        ob = area(name, aim(pos, tgt), w, h, L, col, spread, coll, fn=lambda f: (fn(f) if fn else 1) * SHOW["rig"](f))
-        ob.parent = rig
-        return ob
-    # x right, y away from the camera, z up; origin under the phone
-    strip("edge_R", (2.0, 2.5, 1.0), (0, 0, .8), .16, 2.9, 15, on((0, 1), (18, 1), (30, .7), (57, .7), (70, .4), (93, .4), (106, 1), (225, 1)))
-    strip("edge_L", (-2.3, 1.6, 1.0), (0, 0, .8), .14, 2.9, 13, on((0, 1), (18, 1), (30, .9), (57, .9), (70, .5), (93, .5), (106, 1), (225, 1)))
-    strip("rim_R", (2.7, -.7, 1.1), (0, 0, .8), .07, 2.6, 13)
-    strip("rim_L", (-2.7, -.5, 1.1), (0, 0, .8), .07, 2.6, 11)
-    strip("top", (0, .5, 3.0), (0, 0, 1.0), 2.6, .22, 11)
-    # broad, dim sheet that rolls across the satin back and gives it shape
-    strip("sheet", (1.32, -2.75, 1.75), (0, 0, 1.0), .34, 2.1, 4.2, on((0, .0), (20, .0), (32, 1), (57, 1), (68, 0), (225, .0)), (.44, .69, 1.0))
-    strip("sheet2", (-2.4, -2.4, 2.2), (0, 0, 1.0), .5, 2.0, 1.6, on((0, .0), (20, .0), (32, 1), (57, 1), (68, .3), (93, .3), (104, .0), (225, .0)), C)
-    # the streak down the titanium side: a narrow tube that slides past as the camera drifts
-    strip("streak", (1.55, -2.7, 1.1), (0, 0, 1.0), .055, 3.4, 42, on((0, 0), (57, 0), (68, 1), (95, 1), (106, 0), (225, 0)))
-    # window-like reflection leaning across the front glass
-    ob = area("pane", aim((-2.35, -2.75, 1.5), (0, 0, .85), math.radians(16)), .55, 3.4, 1.0, W, 180, coll, fn=on((0, 1), (18, 1), (30, 0), (100, 0), (112, .8), (128, .8), (138, 0), (225, 0)))
-    ob.parent = rig
-    strip("fill", (.6, -3.4, 2.6), (0, 0, .8), 1.6, .5, .5, on((0, .5), (57, 1), (93, 1), (106, 1.6), (225, 1.6)), C)
-    return rig
-
-
-# ------------------------------------------------------------------ tunnel
-PHOTOS = [("storepublish-office.png", 163.5, 1), ("storepublish-meeting-room.png", 177.5, -1), ("storepublish-workspace.png", 191.5, 1), ("storepublish-lounge.png", 206.5, -1)]
-TW, TH = (5.0, 2.75) if LAND else (4.3, 4.3)
-TEND = 33.0
-
-
-def build_tunnel(mats):
-    M = Matrix(((0, 0, 1, 0), (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 0, 1)))     # x -> +Y, y -> up, z -> +X (down the tunnel)
-    face = Matrix(((0, 0, -1, 0), (-1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 0, 1)))  # x -> camera right, z -> towards the camera
-    panel = Mat("shell")
-    p = panel("NewGeometry").outputs["Position"]
-    r = panel.ramp(panel.noise(p, 1.1, 4), .35, .7, .30, .46)
-    shell = panel.out(panel("BsdfPrincipled", Base_Color=(.0025, .013, .034), Roughness=r, Specular_IOR_Level=.30, Specular_Tint=(.45, .72, 1.0)))
-    o = rrect(TW + .24, TH + .16, .5, 2.4, 26)
-    prof = [(0, -.45)]
-    x = 1.0
-    while x < TEND:
-        prof += [(0, x - .012), (-.05, x - .012), (-.05, x + .012), (0, x + .012)]     # shadow gap at every frame
-        x += 1.6
-    prof += [(0, TEND + .2)]
-    sh = sweep("shell", o, prof, [shell], scale=1, sharp=25, flip=True)
-    sh.matrix_world = Matrix.Translation(TUNNEL + Vector((0, 0, TH / 2 - .02))) @ M
-    mesh_ob("tunnel_floor", [TUNNEL + Vector(q) for q in ((-.45, -3, 0), (TEND + 1, -3, 0), (TEND + 1, 3, 0), (-.45, 3, 0))], [(0, 1, 2, 3)], [m_floor()])
-    led = dict(mats, led=m_emit("tunnel_led", LEDC, 4.2, .38, eye=True, low=.12))
-    LED_LIGHT["led"] = (5.0, SHOW["tunnel"])
-    x = 1.0
-    while x < TEND:
-        led_loop("ring", TW, TH, .42, led, Matrix.Translation(TUNNEL + Vector((x, 0, TH / 2 + .012))) @ face)
-        x += 1.6
-    # daylight at the far end
-    w = m_emit("daylight", (.93, .96, 1.0), 1.0, fn=track([(0, .55), (195, .7), (212, 2.0), (225, 4.0)], 3))
-    end = sweep("end", rrect(TW - .1, TH - .1, .42, 2.4, 20), [(0, 0), (.1, 0)], [w], scale=1, caps=(None, 0))
-    end.matrix_world = Matrix.Translation(TUNNEL + Vector((TEND, 0, TH / 2))) @ face
-    metal = simple("box_metal", (.05, .055, .062), .30, .9)
-    for name, f, side in PHOTOS:
-        cam = camera(f)
-        d = 3.3 if LAND else 3.05
-        im = load_rgb(os.path.join(REPO, "public", name))
-        h = 1.17 if LAND else 1.13
-        wd = h * im.shape[1] / im.shape[0]
-        u, v = (800 - side * 95, 380) if LAND else (360, 470)
-        c = cam["pos"] + Vector((d, 0, 0)) + Vector((0, -(u - FW / 2) / cam["fpx"] * d, 0))
-        c.z = cam["pos"].z + (FH / 2 - v) / cam["fpx"] * d + (0 if LAND else -cam["shift"] * FW / cam["fpx"] * d * 0)
-        c += TUNNEL
-        pm = Mat("photo")
-        uv = panel_uv = pm("UVMap", {"uv_map": "UVMap"}).outputs[0]
-        tex = pm("TexImage", {"image": img(name, untone(im, .90)), "extension": "EXTEND", "interpolation": "Cubic"}, Vector=uv).outputs[0]
-        glossy = pm("LightPath").outputs["Is Glossy Ray"]
-        ph = pm.out(pm("Emission", Color=tex, Strength=pm.ramp(glossy, 0, 1, 1, .62, False)))
-        T = Matrix.Translation(c) @ face
-        q = mesh_ob("photo", [(-wd / 2, -h / 2, 0), (wd / 2, -h / 2, 0), (wd / 2, h / 2, 0), (-wd / 2, h / 2, 0)], [(0, 1, 2, 3)], [ph], uvs=[[(0, 0), (1, 0), (1, 1), (0, 1)]])
-        q.matrix_world = T
-        fr = sweep("photo_frame", rrect(wd + .036, h + .036, .012, 2, 4), [(0, -.09), (0, .010), (.004, .014), (.014, .014), (.018, .010), (.018, -.004)], [metal], scale=1, caps=(0, None))
-        fr.matrix_world = T
-        for sx in (-1, 1):
-            wire = sweep("wire", circle(.004, 10), [(0, 0), (0, TH - (c.z + h / 2))], [metal], scale=1)
-            wire.matrix_world = Matrix.Translation(c + Vector((.04, sx * wd * .36, h / 2)))
+def build_studio(hero):
+    paper = simple("paper", (.60, .60, .61), .9, spec=.0)
+    fl = mesh_ob("floor", [(-14, -10, 0), (14, -10, 0), (14, 16, 0), (-14, 16, 0)], [(0, 1, 2, 3)], [paper])
+    fl.is_shadow_catcher = True
+    build_word(simple("word_paint", tuple(float(c) * 1.10 for c in lin(np.array((0xe4, 0xe5, 0xe9)) / 255)), .62, spec=.18))
+    area("key", aim((-6.6, -8.2, 9.4), (0, .6, .5)), 6.6, 5.2, 13.5, (1.0, .955, .895))
+    area("bounce", aim((4.6, -1.6, 2.0), (0, .3, .7)), 2.6, 3.2, 1.7, (.94, .97, 1.0))
+    # two tall reflectors that only the phone sees: they draw the long clean lines down the metal
+    area("line_L", aim((-2.5, -2.0, 1.2), (0, 0, .8)), .38, 3.4, 2.2, (1, .98, .95), hero)
+    area("line_R", aim((2.7, -1.2, 1.2), (0, 0, .8)), .26, 3.4, 1.5, (.95, .975, 1), hero)
+    # a low soft light far left that only the back glass sees: a broad sheen slides across it while the phone turns
+    only = bpy.data.collections.new("back_only")
+    for ob in hero.all_objects:
+        if ob.type == "MESH" and any(s.material and s.material.name == "back_glass" for s in ob.material_slots):
+            only.objects.link(ob)
+    area("sheen", aim((-3.7, -1.0, 2.05), (0, 0, 1.0)), 1.3, 1.5, 7.0, (.93, .96, 1.0), only)
+    # the room itself: even white for the light it gives, white behind and dark behind the camera for what shows in glass and metal
+    w = bpy.data.worlds.new("room")
+    bpy.context.scene.world = w
+    if w.node_tree is None:
+        w.use_nodes = True
+    m = Mat.__new__(Mat)
+    m.nt = w.node_tree
+    m.nt.nodes.clear()
+    d = m("SeparateXYZ", Vector=m("TexCoord").outputs["Generated"])
+    back = m.ramp(d.outputs[1], -.25, .75, .07, .95)
+    top = m.ramp(d.outputs[2], .35, .95, 0, .75)
+    seen = m.f("MAXIMUM", back, top)
+    k = m.mix(m("LightPath").outputs["Is Glossy Ray"], (.40, .40, .406), m("CombineColor", Red=seen, Green=seen, Blue=m.f("MULTIPLY", seen, 1.02)).outputs[0])
+    m.put(m("OutputWorld").inputs[0], m("Background", Color=k, Strength=1.0))
 
 
 # ------------------------------------------------------------------ scene and render
@@ -1316,175 +914,193 @@ def setup():
     sc = bpy.context.scene
     sc.render.engine = "CYCLES"
     sc.frame_start, sc.frame_end = 0, FRAMES - 1
+    sc.view_settings.view_transform = "Standard"
     c = sc.cycles
-    c.device, c.samples, c.seed, c.use_animated_seed = "CPU", ARGS.samples, 7, True
-    c.use_adaptive_sampling, c.adaptive_threshold = ARGS.noise > 0, max(ARGS.noise, 0)
-    c.adaptive_min_samples = min(32, ARGS.samples)
-    c.use_denoising, c.denoiser = True, "OPENIMAGEDENOISE"
-    c.denoising_input_passes, c.denoising_prefilter, c.denoising_quality = "RGB_ALBEDO_NORMAL", "ACCURATE", "HIGH"
-    c.max_bounces, c.diffuse_bounces, c.glossy_bounces, c.transmission_bounces, c.transparent_max_bounces = 6, 1, 4, 2, 16
-    c.sample_clamp_indirect, c.sample_clamp_direct = 6.0, 0
+    c.device, c.seed, c.use_animated_seed = "CPU", 7, True
+    c.denoiser, c.denoising_input_passes, c.denoising_prefilter, c.denoising_quality = "OPENIMAGEDENOISE", "RGB_ALBEDO_NORMAL", "ACCURATE", "HIGH"
+    c.max_bounces, c.diffuse_bounces, c.glossy_bounces, c.transmission_bounces, c.transparent_max_bounces = 6, 3, 4, 2, 16
+    c.sample_clamp_indirect = 6.0
     c.caustics_reflective = c.caustics_refractive = False
-    c.blur_glossy = .4
-    c.use_light_tree = True
-    c.pixel_filter_type, c.filter_width = "BLACKMAN_HARRIS", 1.5
+    c.blur_glossy = .3
     r = sc.render
-    r.resolution_x, r.resolution_y, r.resolution_percentage = RW, RH, 100
-    r.use_motion_blur, r.motion_blur_shutter, r.motion_blur_position = not ARGS.no_blur, .22, "CENTER"
-    r.use_persistent_data = True
-    if ARGS.crop:
-        x0, y0, x1, y1 = map(float, ARGS.crop.split(","))
-        r.use_border, r.use_crop_to_border = True, False
-        r.border_min_x, r.border_max_x, r.border_min_y, r.border_max_y = x0, x1, 1 - y1, 1 - y0
+    r.film_transparent = True
+    r.use_persistent_data = False
     r.use_compositing = r.use_sequencer = False
     if ARGS.threads:
         r.threads_mode, r.threads = "FIXED", ARGS.threads
-    r.image_settings.file_format = "OPEN_EXR"
-    r.image_settings.color_mode, r.image_settings.color_depth = "RGB", "16"
-    w = bpy.data.worlds.new("night")
-    sc.world = w
-    if w.node_tree is None:
-        w.use_nodes = True
-    bg = next(n for n in w.node_tree.nodes if n.type == "BACKGROUND") if any(n.type == "BACKGROUND" for n in w.node_tree.nodes) else None
-    if bg is None:
-        bg = w.node_tree.nodes.new("ShaderNodeBackground")
-        o = w.node_tree.nodes.new("ShaderNodeOutputWorld")
-        w.node_tree.links.new(bg.outputs[0], o.inputs[0])
-    bg.inputs[0].default_value, bg.inputs[1].default_value = (.35, .62, 1.0, 1), .0035
-    hero = bpy.data.collections.new("hero")       # what the travelling lights are allowed to touch
+    hero = bpy.data.collections.new("hero")
     sc.collection.children.link(hero)
-    S = dict(sc=sc)
-    S["phone"] = build_phone(hero)
-    S["icons"] = build_icons(hero)
-    mats = build_room()
-    S["rig"] = build_rig(hero)
-    build_tunnel(mats)
+    S = dict(sc=sc, phone=build_phone(hero), icons=build_icons(hero))
+    build_studio(hero)
+    bpy.context.view_layer.cycles.use_pass_shadow_catcher = True
+    bpy.context.view_layer.update_render_passes()
     cd = bpy.data.cameras.new("cam")
-    cd.sensor_fit, cd.sensor_width, cd.clip_start, cd.clip_end = "HORIZONTAL", 36, .004, 400
-    cd.dof.use_dof = True
+    cd.sensor_fit, cd.sensor_width, cd.lens, cd.clip_start, cd.clip_end = "HORIZONTAL", 36, LENS, .05, 100
+    cd.shift_y = (HORIZON - FH / 2) / FW
     S["cam"] = sc.camera = link(bpy.data.objects.new("cam", cd))
-    S["cam"].rotation_mode = S["phone"].rotation_mode = "QUATERNION"
+    S["cam"].rotation_euler = (math.pi / 2, 0, 0)
+    # twin materials for the UV pass: icon fronts write their coordinates, all else is a hole
+    m = Mat("uv_front")
+    u, v = icon_uv(m)
+    b = m.f("DIVIDE", m.f("ADD", m("ObjectInfo").outputs["Object Index"], 1.0), 32.0)
+    S["uv_front"] = m.out(m("Emission", Color=m("CombineColor", Red=u, Green=v, Blue=b).outputs[0], Strength=1.0))
+    m = Mat("hole")
+    S["hole"] = m.out(m("Holdout"))
     return S
 
 
-def pose(ob, f, states, paths):
-    """write -0.5 / 0 / +0.5 frame keys so motion blur follows the true curve"""
-    ob.animation_data_clear()
-    for df, st in states:
-        for p, v in zip(paths, st):
-            setattr(ob, p, v)
-            ob.keyframe_insert(p, frame=f + df)
-    act = ob.animation_data.action
-    for layer in act.layers:
-        for stp in layer.strips:
-            for bag in stp.channelbags:
-                for fc in bag.fcurves:
-                    for k in fc.keyframe_points:
-                        k.interpolation = "LINEAR"
-
-
 def apply(S, f):
-    sc = S["sc"]
-    sub = (-.5, 0, .5)
-    inside = in_tunnel(f)
-    off = TUNNEL if inside else Vector()
-
-    def cam_q(x, prev=[None]):
-        q = camera(x)["rot"].to_quaternion()
-        if prev[0] is not None and q.dot(prev[0]) < 0:
-            q.negate()
-        prev[0] = q
-        return q
-    pose(S["cam"], f, [(d, (camera(f + d)["pos"] + off, cam_q(f + d))) for d in sub], ("location", "rotation_quaternion"))
-    pose(S["phone"], f, [(d, (phone_matrix(f + d).to_translation(), phone_matrix(f + d).to_quaternion())) for d in sub], ("location", "rotation_quaternion"))
+    S["sc"].frame_set(f)
+    S["cam"].location = cam_pos(f)
+    S["phone"].matrix_world = phone_matrix(f)
     for i, ob in enumerate(S["icons"]):
-        st = {d: icon_state(i, f + d) for d in sub}
-        pose(ob, f, [(d, st[d][:3]) for d in sub], ("location", "rotation_quaternion", "scale"))
-        ob.color = (1, 1, 1, st[0][3])
-    c = camera(f)
-    cd = S["cam"].data
-    cd.lens, cd.shift_y = c["lens"], c["shift"]
-    cd.dof.focus_distance, cd.dof.aperture_fstop = c["focus"], c["stop"]
-    S["rig"].matrix_world = Matrix.Rotation(math.radians(TR["az"](f)), 4, "Z")
-    for ob, base, fn in LIVE_VALUES:
-        if hasattr(ob, "energy"):
-            ob.energy = base * fn(f)
-        else:
-            ob.default_value = base * fn(f)
-    for ob, fn in HIDDEN:
-        ob.hide_render = bool(fn(f))
-    sc.frame_set(f)
+        p, q, s, glow = icon_state(i, f)
+        ob.location, ob.rotation_quaternion, ob.scale, ob.color = p, q, s, (1, 1, 1, glow)
+    bpy.context.view_layer.update()
 
 
-def blur(a, sigma):
-    """gaussian through the frequency domain, edges held"""
-    h, w = a.shape[:2]
-    p = min(int(3 * sigma) + 2, h - 1, w - 1)
-    b = np.pad(a, ((p, p), (p, p), (0, 0)), "edge")
-    fy, fx = np.fft.fftfreq(b.shape[0]), np.fft.rfftfreq(b.shape[1])
-    k = np.exp(-2 * (math.pi * sigma) ** 2 * (fy[:, None] ** 2 + fx[None] ** 2))
-    out = np.fft.irfft2(np.fft.rfft2(b, axes=(0, 1)) * k[..., None], s=b.shape[:2], axes=(0, 1))
-    return out[p:p + h, p:p + w].astype(np.float32)
+def shoot(sc, px, multi, depth="32"):
+    r, im = sc.render, sc.render.image_settings
+    r.resolution_x = r.resolution_y = px
+    r.resolution_percentage = 100
+    if hasattr(im, "media_type"):
+        im.media_type = "MULTI_LAYER_IMAGE" if multi else "IMAGE"
+    im.file_format = "OPEN_EXR_MULTILAYER" if multi else "OPEN_EXR"
+    im.color_mode, im.color_depth = "RGBA", depth
+    tmp = os.path.join(tempfile.gettempdir(), f"hero_{os.getpid()}.exr")
+    r.filepath = tmp
+    bpy.ops.render.render(write_still=True)
+    import OpenEXR
+    with OpenEXR.File(tmp, separate_channels=True) as fh:
+        ch = {k: np.array(v.pixels, np.float32) for part in fh.parts for k, v in part.channels.items()}     # Blender writes one part per pass
+    os.remove(tmp)
+    return ch
 
 
-def grade(hdr, f):
-    """lens glow, faint air, tone curve, blue-black shadows, fade to paper white"""
-    h, w = hdr.shape[:2]
-    x = np.minimum(np.maximum(hdr, 0), 14)
-    u = max(w, h) / 1600
-    glow = sum(g * blur(x, s * u) for s, g in ((1.6, .030), (6, .022), (20, .014), (62, .009), (170, .006)))
-    x = x * .93 + glow * np.array((.88, .97, 1.08), np.float32)
-    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
-    rad = np.hypot((xx - w / 2) / w, (yy - h / 2) / w)
-    vig = 1 - .16 * smooth(.25, .75, rad) * (1 - float(smooth(150, 160, f)))
-    x = x * vig[..., None]
-    y = tone(x)
-    lum = y.mean(-1, keepdims=True)
-    y = y + np.array((.0006, .0013, .0026), np.float32) * np.clip(1 - lum * 6, 0, 1)
-    y = delin(y)
-    y = y - .030 * np.sin(np.clip(y, 0, 1) * 2 * math.pi) * (1 - float(smooth(150, 160, f)) * .8)
-    a = TR["white"](f)
-    if a > 1e-4:
-        paper = np.array((245, 245, 247), np.float32) / 255
-        r2 = np.hypot((xx - w / 2) / w, (yy - h * .45) / h * .8) / .75
-        k = np.clip(a * 2.2 - r2 * 1.2, 0, 1)
-        k = np.maximum(k * k * (3 - 2 * k), smooth(.82, 1, a))[..., None]
-        y = y * (1 - k) + paper * k
+def side_fade(f):
+    """1 inside the picture, 0 at its left and right border: late in the move the blocks drift out there, and on the page they
+    must melt away instead of being cut by an edge nobody can see. The rows of the big word are left alone."""
+    g = (np.arange(SIZE) + .5) / SIZE
+    x = smooth(.0, .085, np.minimum(g, 1 - g))
+    y = g * FH
+    rows = np.maximum(1 - smooth(514, 542, y), smooth(822, 842, y))
+    return (1 - (1 - x)[None] * rows[:, None] * float(smooth(49, 55, f))).astype(np.float32)[..., None]
+
+
+def picture(S, f):
+    """phone and blocks over the page colour, with only the shadow taken from the floor"""
+    sc, c = S["sc"], S["sc"].cycles
+    c.samples, c.use_adaptive_sampling, c.adaptive_threshold, c.adaptive_min_samples = ARGS.samples, ARGS.noise > 0, max(ARGS.noise, 0), min(32, ARGS.samples)
+    c.use_denoising, c.pixel_filter_type, c.filter_width = True, "BLACKMAN_HARRIS", 1.5
+    if ARGS.crop:
+        x0, y0, x1, y1 = map(float, ARGS.crop.split(","))
+        sc.render.use_border, sc.render.use_crop_to_border = True, False
+        sc.render.border_min_x, sc.render.border_max_x, sc.render.border_min_y, sc.render.border_max_y = x0, x1, 1 - y1, 1 - y0
+    ch = shoot(sc, SIZE, True, "16")
+
+    def layer(key, names):
+        hit = {k.rsplit(".", 1)[1]: v for k, v in ch.items() if k.split(".")[-2] == key}      # exact name: "Noisy ..." twins sit beside each layer
+        return np.stack([hit[n] for n in names], -1)
+    rgba, shade = layer("Combined", "RGBA"), layer("Shadow Catcher", "RGB")
+    if ARGS.crop:
+        shade = np.where(shade.sum(-1, keepdims=True) == 0, 1, shade)
+    n = SIZE
+    g = (np.arange(n) + .5) / n
+    edge = smooth(.0, .10, np.minimum(g, 1 - g)).astype(np.float32)
+    keep = (edge[None] * edge[:, None])[..., None]                    # no shadow may reach the border of the picture
+    shade = 1 - np.clip(1 - np.clip(shade, 0, 1) ** 1.35, 0, 1) * keep     # slightly firmer shadow: it is all that draws the word
+    a = np.clip(rgba[..., 3:], 0, 1)
+    page = lin(np.array(PAGE, np.float32) / 255)
+    fade = side_fade(f)
+    y = delin(page + (np.maximum(rgba[..., :3], 0) + (1 - a) * page * shade - page) * fade) * 255
+    touched = ((a > 1e-4) & (fade > .002)) | (shade < .9985)
     rng = np.random.default_rng(f)
-    y = y * 255 + rng.random(y.shape, np.float32) - .5              # dither: no banding in the dark
+    y = np.where(touched, y + rng.random(y.shape, np.float32) - .5, np.array(PAGE, np.float32))
     return Image.fromarray(np.clip(np.round(y), 0, 255).astype(np.uint8))
 
 
-def render(S, f, path):
-    sc = S["sc"]
-    apply(S, f)
-    tmp = os.path.join(tempfile.gettempdir(), f"hero_{os.getpid()}_{f}.exr")
-    sc.render.filepath = tmp
-    bpy.ops.render.render(write_still=True)
-    im = bpy.data.images.load(tmp)
-    im.colorspace_settings.name = "Non-Color"
-    px = np.empty(RW * RH * im.channels, np.float32)
-    im.pixels.foreach_get(px)
-    hdr = px.reshape(RH, RW, im.channels)[::-1, :, :3].copy()
-    bpy.data.images.remove(im)
-    os.remove(tmp)
-    out = grade(hdr, f)
-    out.save(path, quality=ARGS.quality, **({"method": 6} if path.endswith("webp") else {}))
+def write_png16(path, a):
+    """16-bit RGBA PNG; a is uint16 (h, w, 4)"""
+    h, w = a.shape[:2]
+    raw = a.astype(">u2").view(np.uint8).reshape(h, w * 8)
+    sub = raw.copy()
+    sub[:, 8:] -= raw[:, :-8]
+    body = np.concatenate([np.ones((h, 1), np.uint8), sub], 1).tobytes()
+
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+    with open(path, "wb") as fh:
+        fh.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 16, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(body, 9)) + chunk(b"IEND", b""))
+
+
+def uv_map(S, f, k=4):
+    """k x k clean point samples per pixel; each pixel keeps the block that covers most of it, so ids never mix"""
+    sc, c = S["sc"], S["sc"].cycles
+    keep = {}
+    for ob in sc.objects:
+        if ob.type == "MESH":
+            keep[ob] = [s.material for s in ob.material_slots]
+            for j, s in enumerate(ob.material_slots):
+                s.material = S["uv_front"] if ob in S["icons"] and j == 1 else S["hole"]
+    lights = [o for o in sc.objects if o.type == "LIGHT"]
+    floor = sc.objects["floor"]
+    for o in lights:
+        o.hide_render = True
+    floor.is_shadow_catcher, floor.hide_render = False, True
+    bpy.context.view_layer.cycles.use_pass_shadow_catcher = False
+    bpy.context.view_layer.update_render_passes()
+    c.samples, c.use_adaptive_sampling, c.use_denoising = 1, False, False
+    c.pixel_filter_type, c.filter_width = "BOX", .01
+    # only look where the blocks are
+    uv = []
+    for ob in S["icons"]:
+        for x in (-6, 6):
+            for y in (-6, 6):
+                uv.append(project(ob.matrix_world @ Vector((x * MM, y * MM, 0)), f))
+    uv = np.clip(np.array(uv) / FW, 0, 1)
+    x0, y0, x1, y1 = [math.floor(v * SIZE) / SIZE for v in uv.min(0)] + [math.ceil(v * SIZE) / SIZE for v in uv.max(0)]
+    out = np.zeros((SIZE, SIZE, 4), np.uint16)
+    r = sc.render
+    if x1 > x0 and y1 > y0:
+        r.use_border, r.use_crop_to_border = True, False
+        r.border_min_x, r.border_max_x, r.border_min_y, r.border_max_y = x0, x1, 1 - y1, 1 - y0
+        ch = shoot(sc, SIZE * k, False)
+        a = np.stack([ch[n] for n in "RGBA"], -1).reshape(SIZE, k, SIZE, k, 4).transpose(0, 2, 1, 3, 4).reshape(SIZE, SIZE, k * k, 4)
+        ids = np.where(a[..., 3] > .5, np.round(a[..., 2] * 32), 0).astype(np.int8)
+        hits = np.stack([(ids == n).sum(-1) for n in range(1, 17)], -1)
+        best, count = hits.argmax(-1) + 1, hits.max(-1)
+        mine = (ids == best[..., None])[..., None]
+        mean = (a[..., :2] * mine).sum(2) / np.maximum(count, 1)[..., None]
+        on = count > 0
+        for j, v in enumerate((mean[..., 0], mean[..., 1], best / 32, count / (k * k))):
+            out[..., j] = np.where(on, np.round(np.clip(v * side_fade(f)[..., 0] if j == 3 else v, 0, 1) * 65535), 0)
+    r.use_border = False
+    for ob, ms in keep.items():
+        for s, m in zip(ob.material_slots, ms):
+            s.material = m
+    for o in lights:
+        o.hide_render = False
+    floor.is_shadow_catcher, floor.hide_render = True, False
+    bpy.context.view_layer.cycles.use_pass_shadow_catcher = True
+    bpy.context.view_layer.update_render_passes()
+    return out
 
 
 def main():
-    os.makedirs(ARGS.out, exist_ok=True)
+    os.makedirs(os.path.join(ARGS.out, "uv") if ARGS.uv != "no" else ARGS.out, exist_ok=True)
     t0 = time.time()
     S = setup()
     print(f"scene ready in {time.time() - t0:.1f}s", flush=True)
-    if ARGS.save_blend:
-        apply(S, parse_frames(ARGS.frames)[0])
-        bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(ARGS.save_blend))
     for f in parse_frames(ARGS.frames):
+        apply(S, f)
         t = time.time()
-        p = os.path.join(ARGS.out, f"{ARGS.prefix}{ARGS.orient}_{f:03d}.{ARGS.ext}")
-        render(S, f, p)
-        print(f"frame {f:3d}  {time.time() - t:6.1f}s  {p}", flush=True)
+        p = os.path.join(ARGS.out, f"{f:03d}.{ARGS.ext}")
+        if ARGS.uv != "only":
+            picture(S, f).save(p, quality=ARGS.quality, **({"method": 6, "lossless": ARGS.quality >= 100} if ARGS.ext == "webp" else {}))
+        t1 = time.time()
+        if ARGS.uv != "no":
+            write_png16(os.path.join(ARGS.out, "uv", f"{f:03d}.png"), uv_map(S, f))
+        print(f"frame {f:3d}  picture {t1 - t:6.1f}s  uv {time.time() - t1:5.1f}s  {p}", flush=True)
 
 
 if __name__ == "__main__":
