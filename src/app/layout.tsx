@@ -12,8 +12,12 @@ const mona = Mona_Sans({
   fallback: ["Chu tam", "system-ui", "Arial", "sans-serif"],
 });
 
+// Địa chỉ thật của trang: ảnh và đường dẫn hiện ra khi dán link lên Zalo, Facebook đều lấy từ đây.
+// Không phải storepublish.com, tên miền đó đang chạy một trang khác.
+const SITE_URL = "https://storepublish.space";
+
 export const metadata: Metadata = {
-  metadataBase: new URL("https://storepublish.com"),
+  metadataBase: new URL(SITE_URL),
   title: "StorePublish - Dịch vụ Đưa App lên Store (Google Play & App Store)",
   description: "Bảng báo giá dịch vụ đưa ứng dụng lên Google Play & App Store chuyên nghiệp, tiết kiệm. Hỗ trợ từ A-Z, bảo hành rủi ro reject.",
   keywords: ["đưa app lên store", "up app lên google play", "up app lên app store", "StorePublish", "publish app", "dịch vụ up app", "phát hành ứng dụng"],
@@ -21,7 +25,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "StorePublish - Dịch vụ Đưa App lên Store",
     description: "Dịch vụ đưa ứng dụng lên Google Play & App Store chuyên nghiệp, tiết kiệm. Hỗ trợ từ A-Z, bảo hành rủi ro reject.",
-    url: "https://storepublish.com",
+    url: SITE_URL,
     siteName: "StorePublish",
     locale: "vi_VN",
     type: "website",
