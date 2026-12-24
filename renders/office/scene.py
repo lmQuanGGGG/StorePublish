@@ -23,6 +23,7 @@ PATH = [  # p, mắt, điểm nhìn
     (.47, (2.2, 5.2, 1.55), (3.5, 10, 1.4)), (.54, (3.6, 5.5, 1.5), (7.2, 9.8, 1.3)), (.61, (4.6, 5.4, 1.45), (7.6, 9.9, 1.25)),
     (.66, (5.8, 5.5, 1.48), (10, 8.4, 1.3)), (.70, (7.2, 5.8, 1.5), (12, 6.6, 1.4)), (.75, (9.9, 6.2, 1.55), (17, 6.2, 1.5)),
     (.82, (11.6, 6.2, 1.62), (17, 6.2, 1.52)), (.88, (13.6, 6.2, 1.6), (17, 6.2, 1.55))]
+OPEN = [((-2.3, -8.1, 1.2), (-1.0, 0, 1.45)), ((-2.1, -6.5, 1.45), (-.6, 0, 1.5))]       # set 'o': hai hình mở màn khung dọc 0.8, máy đứng thẳng hơn
 SETS = dict(d=(2240, 1400, 76), m=(900, 1738, 50))
 EXPOSURE = 0.2
 WARM, SOFT, AMBER, COOL = (1, .84, .66), (1, .88, .74), (1, .70, .42), (.55, .74, 1)
@@ -580,6 +581,7 @@ def shots(name):
     """danh sách (mắt, điểm nhìn, góc ngang, rộng, cao) của một bộ hình"""
     if name == 'fill':
         f = HERE + '/fill.json'; return [(q['eye'], q['look'], q['fov'], 1280, 800) for q in json.load(open(f))] if os.path.exists(f) else []
+    if name == 'o': return [(e, l, 50, 1440, 1800) for e, l in OPEN]
     name = name.removeprefix('door-')
     if name[0] == 'p': W, H, v = SETS[name[1]]; return [(*pose(float(t)), v, W, H) for t in name[3:].split('+')]          # vd pd:.24+.43 là góc bất kỳ, dùng cho check.py
     W, H, v = SETS[name]; return [(q[1], q[2], v, W, H) for q in PATH]

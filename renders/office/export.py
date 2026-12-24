@@ -49,10 +49,10 @@ def main():
     tri = sum(meshes[n['mesh']]['triangles'] for n in nodes); open(out + '/mesh.bin.tmp', 'wb').write(buf); os.replace(out + '/mesh.bin.tmp', out + '/mesh.bin')
     json.dump(dict(note=NOTE, triangles=tri, uniqueTriangles=sum(m['triangles'] for m in meshes), meshes=meshes, nodes=nodes), open(out + '/scene.json', 'w'), ensure_ascii=False, separators=(',', ':'))
     V = []; dg = bpy.context.evaluated_depsgraph_get()
-    for k in ('d', 'm', 'fill'):
+    for k in ('d', 'm', 'fill', 'o'):
         for i, (eye, look, fov, W, H) in enumerate(S.shots(k)):
-            c = S.camera(eye, look, fov); bpy.context.view_layer.update(); r = dict(file='views/%s-%02d.webp' % (k, i), set=k, p=S.PATH[i][0] if k != 'fill' else None, eye=[round(float(x), 5) for x in eye], look=[round(float(x), 5) for x in look], fovX=fov, fovY=round(math.degrees(2 * math.atan(math.tan(math.radians(fov) / 2) * H / W)), 5), size=[W, H], view=col(c.matrix_world.inverted()), proj=col(c.calc_matrix_camera(dg, x=W, y=H)))
-            if k != 'fill' and i < 4: r['door'] = 'views/door-%s-%02d.webp' % (k, i)
+            c = S.camera(eye, look, fov); bpy.context.view_layer.update(); r = dict(file='views/%s-%02d.webp' % (k, i), set=k, p=S.PATH[i][0] if k in 'dm' else None, eye=[round(float(x), 5) for x in eye], look=[round(float(x), 5) for x in look], fovX=fov, fovY=round(math.degrees(2 * math.atan(math.tan(math.radians(fov) / 2) * H / W)), 5), size=[W, H], view=col(c.matrix_world.inverted()), proj=col(c.calc_matrix_camera(dg, x=W, y=H)))
+            if k in 'dm' and i < 4: r['door'] = 'views/door-%s-%02d.webp' % (k, i)
             V.append(r)
     json.dump(dict(note=NOTE, exposure=S.EXPOSURE, path=dict(interpolation='PCHIP theo p, từng thành phần của eye và look', keys=[dict(p=p, eye=e, look=l) for p, e, l in S.PATH]), views=V), open(out + '/views.json', 'w'), ensure_ascii=False, indent=1)
     sizes(); print('tam giác vẽ ra', tri, '| lưới riêng', len(meshes), '| món', len(nodes), '| mesh.bin %.2f MB' % (len(buf) / 1e6), '| hình', len(V))

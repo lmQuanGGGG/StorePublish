@@ -9,7 +9,8 @@
 - Bầu trời sau cửa sổ trái: đã tách riêng. Máy quay (kể cả nhìn qua kính) thấy trời xanh đậm dịu dần xuống chân trời, chỗ sáng nhất khoảng 52% trắng; ánh trời chiếu vào cảnh và phản chiếu giữ y như cũ. Áp dụng cho d-06 tới d-12 của đợt nhanh và toàn bộ bản cuối; d-00 tới d-05 bản nhanh vẫn là trời cũ.
 - Sửa thêm biển số nhà "S2.05" bị mất số 0. Chỉ nằm trong hình, khối không đổi, không cần tải lại `mesh.bin`.
 - Đợt nhanh 17 hình ngang 1600x1000 đã đủ và đã duyệt (69 phút).
-- Thứ tự mới: bộ dọc m-00..16 cỡ cuối 900x1738, hình bù fill-00..14, rồi bản cuối ngang d-00..16 đè cùng tên. Bỏ hình cửa riêng, trang tự tô cửa.
+- Set `o` (hai hình mở màn khung dọc, 1440x1800, fovX 50): đã thêm vào cuối `views.json`, `p` để null. Mục cũ, `mesh.bin`, `scene.json` không đổi. Đã xem nháp cả hai góc: biển tiệm nằm trọn khung, sân và bậc thềm trống, cửa ẩn.
+- Thứ tự mới: bộ dọc m-00..16 cỡ cuối 900x1738, o-00 và o-01, hình bù fill-00..14, rồi bản cuối ngang d-00..16 đè cùng tên. Bỏ hình cửa riêng, trang tự tô cửa.
 - Cảnh, khối, ánh sáng, độ phơi sáng, đường máy quay giữ y như đợt nhanh đã duyệt. Ghi chú trước đó về việc tăng đèn phòng họp đã rút lại, chưa hình nào dùng tới. Khác biệt duy nhất so với d-00..05 và d-13..16 bản nhanh: trời sau cửa sổ trái, biển số "S2.05" và chữ "digital" trên poster.
 - Có thêm fill-14 ngoài 14 hình bù đã định (tường phòng họp không nhìn xuyên kính), nằm cuối danh sách trong `views.json`.
 - Khi trộn hình: nếu đường từ mắt của một hình tới điểm đang vẽ đi xuyên một tấm `glass` mà đường từ máy quay của trang thì không, hãy giảm mạnh trọng số hình đó. Nếu không, tường trái phòng họp ở p khoảng 0,79 dính bóng mờ của cánh cửa kính (thấy rõ trong `preview/check-790.webp`). Hình bù số 14 chụp chỗ này không qua kính.
