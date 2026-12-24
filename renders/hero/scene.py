@@ -6,10 +6,11 @@
 
 Writes OUT/000.webp (picture on the page colour #f5f5f7) and OUT/uv/000.png, 16-bit RGBA, linear values:
     R = U, G = V (origin top left of the icon), B = (slot + 1) / 32, A = visible share of the icon's front face
+(--uvext webp writes the same map in 8 bit)
 Slots: 0-11 are the grid, left to right then top to bottom; 12-15 are the dock, left to right.
 Every frame depends on its number alone (fixed seed, no simulation), so frames can be split over any number of machines.
 """
-import argparse, math, os, re, struct, sys, tempfile, time, zlib
+import argparse, io, math, os, re, struct, sys, tempfile, time, zlib
 
 import bpy
 import numpy as np
@@ -39,12 +40,14 @@ def parse_args():
     p.add_argument("--frames", default="0-71", help='"0-71", "0-71:3" or "8,30,48"')
     p.add_argument("--size", type=int, default=1200)
     p.add_argument("--samples", type=int, default=64)
-    p.add_argument("--noise", type=float, default=0.01, help="adaptive sampling threshold, 0 = off")
+    p.add_argument("--noise", type=float, default=0.02, help="adaptive sampling threshold, 0 = off")
     p.add_argument("--out", default=os.path.join(HERE, "stills"))
     p.add_argument("--ext", default="webp", choices=["webp", "png", "jpg"])
     p.add_argument("--quality", type=int, default=100, help="webp/jpg quality; 100 = lossless webp, the only way webp holds #f5f5f7 exactly")
     p.add_argument("--threads", type=int, default=0)
     p.add_argument("--uv", choices=["yes", "no", "only"], default="yes")
+    p.add_argument("--uvext", choices=["png", "webp"], default="png", help="png = 16 bit, webp = 8 bit lossless, much lighter")
+    p.add_argument("--resume", action="store_true", help="skip frames already on disk")
     p.add_argument("--crop", default="", help="x0,y0,x1,y1 in 0..1, top left origin: draft of one area")
     return p.parse_args(a)
 
@@ -290,7 +293,7 @@ def boolean(ob, cutters, sharp=35):
 
 # ------------------------------------------------------------------ SVG paths -> bezier curves
 def svg_cubics(d):
-    """list of closed contours, each a list of cubic segments (p0, c0, c1, p1)"""
+    """list of contours, each a list of cubic segments (p0, c0, c1, p1)"""
     tok = re.findall(r"[MLHVQCAZ]|-?\d*\.?\d+", d)
     i, cur, start, segs, out, cmd = 0, np.zeros(2), np.zeros(2), [], [], ""
 
@@ -349,7 +352,7 @@ def svg_cubics(d):
             line(start)
             out.append(segs)
             segs, cur, cmd = [], start, ""
-    return out
+    return out + ([segs] if segs else [])          # a last open line counts too
 
 
 def flatten(contours, xf=lambda q: q, steps=12, clear=0.0):
@@ -577,7 +580,7 @@ def wallpaper(w=1296, h=2858):
     img_ = img_ * (1 - dock) + dock * (soft * .55 + np.array((.030, .055, .085), np.float32))
     img_ += (np.exp(-(sd / .09) ** 2)[..., None]) * np.array((.05, .075, .10), np.float32)
     white = np.array((.80, .86, .92), np.float32)
-    from PIL import ImageDraw
+    from PIL import ImageDraw, ImageFont
     lay = Image.new("L", (w * 2, h * 2), 0)
     dr = ImageDraw.Draw(lay)
 
@@ -589,21 +592,13 @@ def wallpaper(w=1296, h=2858):
     rect(25.4, 65.6, 3.9, 1.9, .6, 150, .16)                          # battery
     rect(25.15, 65.6, 2.9, 1.25, .32)
     rect(0, -69.3, 21.5, .75, .37)                                 # home bar
-    seg = {"9": "abcdfg", "4": "bcfg", "1": "bc"}                     # clock, drawn as strokes
-    cx = -26.2
-    for ch in "9:41":
-        if ch == ":":
-            rect(cx + .05, 65.05, .34, .34, .17)
-            rect(cx + .05, 66.15, .34, .34, .17)
-            cx += .75
-            continue
-        if ch == "1":
-            cx -= .35
-        for g in seg[ch]:
-            gx, gy, gw, gh = dict(a=(.6, 66.75, 1.35, .34), b=(1.12, 66.2, .34, 1.4), c=(1.12, 65.1, .34, 1.4), d=(.6, 64.55, 1.35, .34),
-                                  f=(.1, 66.2, .34, 1.4), g=(.6, 65.65, 1.35, .34))[g]
-            rect(cx + gx, gy, gw, gh, .17)
-        cx += 1.75
+    f = open_font(dict(wght=600))                                  # clock, in the face of the big word
+    f.flavor = None
+    ttf = io.BytesIO()
+    f.save(ttf)
+    probe = ImageFont.truetype(io.BytesIO(ttf.getvalue()), 1000).getbbox("4", anchor="ls")
+    face = ImageFont.truetype(io.BytesIO(ttf.getvalue()), 2.25 * s * 2 * 1000 / -probe[1])       # digits 2.25 mm tall
+    dr.text(((-23.4 + 32.4) * s * 2, (71.45 - 65.65 + 2.25 / 2) * s * 2), "9:41", 255, face, anchor="ms")
     lay = np.asarray(lay.resize((w, h), Image.LANCZOS), np.float32)[..., None] / 255
     img_ = img_ * (1 - lay * .92) + white * lay * .92
     pill, _ = rr(0, 65.55, 19.0, 5.6, 2.8)
@@ -679,6 +674,28 @@ def build_icons(coll):
 
 
 # ------------------------------------------------------------------ phone
+def carve(shape, seam, gap):
+    """an SVG shape with a groove of width `gap` taken out of it along the edge `seam`"""
+    import pathops
+
+    def path(d):
+        o, segs = pathops.Path(), svg_cubics(d)
+        pen = o.getPen()
+        for ct in segs:
+            pen.moveTo(tuple(map(float, ct[0][0])))
+            for q in ct:
+                pen.curveTo(*(tuple(map(float, c)) for c in q[1:]))
+            pen.closePath() if d.rstrip().endswith("Z") else pen.endPath()
+        return o
+    cut = path(seam)
+    cut.stroke(gap * 2, pathops.LineCap.ROUND_CAP, pathops.LineJoin.ROUND_JOIN, 4)
+    left = pathops.op(path(shape), cut, pathops.PathOp.DIFFERENCE)
+    from fontTools.pens.svgPathPen import SVGPathPen
+    pen = SVGPathPen(None, ntos=lambda v: f"{v:.3f}")
+    left.draw(pen)
+    return svg_cubics(re.sub(r"(?<=\d)-", " -", pen.getCommands()))
+
+
 def build_phone(coll):
     root = bpy.data.objects.new("phone", None)
     link(root)
@@ -793,21 +810,19 @@ def build_phone(coll):
     A = ("M434,149 L270,149 A76,76 0 0 0 270,301 L338,301 Q362,301 360,325 L355,352 Q372,330 411,330 L411,318 Q411,249 340,249 L270,249 "
          "A25,25 0 0 1 270,199 L388,199 Q398,199 404,191 Z")
     B = ("M386,221 L455,221 A80,80 0 0 1 455,381 L400,381 L388,415 L327,454 L355,352 Q372,330 411,330 L452,330 A29.5,29.5 0 0 0 452,271 L398,271 Q380,254 362,250 Z")
-    silver = simple("mark_dark", (.27, .30, .34), .20, 1.0)
-    white = simple("mark_white", (.88, .91, .94), .17, .85)
-    for d, mt, top in ((A, silver, .13), (B, white, .15)):
-        loops = flatten(svg_cubics(d), lambda q: ((q[0] - 365) * k * MM, -(q[1] - 301.5) * k * MM), 16)
-        prof = [(0, -.3 * MM), (0, (top - .05) * MM), (.015 * MM, (top - .015) * MM), (.05 * MM, top * MM), (.12 * MM, top * MM)]
-        ob = solid("mark", loops, [(prof, 0, 1)], [mt])
+    # both pieces in one bright silver; a fine gap is cut where S runs over P (top) and P runs over S (bottom)
+    bright = simple("mark", (.88, .91, .94), .17, .85)
+    top = .15
+    for d, seam in ((A, "M355,352 Q372,330 411,330"), (B, "M411,318 Q411,249 340,249")):
+        loops = flatten(carve(d, seam, 6.5), lambda q: ((q[0] - 365) * k * MM, -(q[1] - 301.5) * k * MM), 16)
+        prof = [(0, -.3 * MM), (0, (top - .05) * MM), (.015 * MM, (top - .015) * MM), (.05 * MM, top * MM), (.10 * MM, top * MM)]
+        ob = solid("mark", loops, [(prof, 0, 1)], [bright])
         ob.matrix_basis = Matrix.Translation((0, 0, -4.15 * MM)) @ Matrix.Rotation(math.pi, 4, "Y")
         add(ob)
     return root
 
 
-def load_font():
-    """outlines of the capitals used, as SVG paths, plus cap height"""
-    import pathops
-    from fontTools.pens.svgPathPen import SVGPathPen
+def open_font(axes):
     from fontTools.ttLib import TTFont
     from fontTools.varLib.instancer import instantiateVariableFont
     path = FONT if os.path.isabs(FONT) else os.path.join(HERE, FONT)
@@ -818,7 +833,15 @@ def load_font():
             urllib.request.urlretrieve(FONT, path)
     f = TTFont(path)
     if "fvar" in f:
-        f = instantiateVariableFont(f, {a.axisTag: min(max(FONT_AXES.get(a.axisTag, a.defaultValue), a.minValue), a.maxValue) for a in f["fvar"].axes})
+        f = instantiateVariableFont(f, {a.axisTag: min(max(axes.get(a.axisTag, a.defaultValue), a.minValue), a.maxValue) for a in f["fvar"].axes})
+    return f
+
+
+def load_font():
+    """outlines of the capitals used, as SVG paths, plus cap height"""
+    import pathops
+    from fontTools.pens.svgPathPen import SVGPathPen
+    f = open_font(FONT_AXES)
     gs, cm, out = f.getGlyphSet(), f.getBestCmap(), {}
     for ch in sorted(set(WORD)):
         shape = pathops.Path()
@@ -990,7 +1013,7 @@ def side_fade(f):
 def picture(S, f):
     """phone and blocks over the page colour, with only the shadow taken from the floor"""
     sc, c = S["sc"], S["sc"].cycles
-    c.samples, c.use_adaptive_sampling, c.adaptive_threshold, c.adaptive_min_samples = ARGS.samples, ARGS.noise > 0, max(ARGS.noise, 0), min(32, ARGS.samples)
+    c.samples, c.use_adaptive_sampling, c.adaptive_threshold, c.adaptive_min_samples = ARGS.samples, ARGS.noise > 0, max(ARGS.noise, 0), min(16, ARGS.samples)
     c.use_denoising, c.pixel_filter_type, c.filter_width = True, "BLACKMAN_HARRIS", 1.5
     if ARGS.crop:
         x0, y0, x1, y1 = map(float, ARGS.crop.split(","))
@@ -1092,14 +1115,20 @@ def main():
     S = setup()
     print(f"scene ready in {time.time() - t0:.1f}s", flush=True)
     for f in parse_frames(ARGS.frames):
+        p, q = os.path.join(ARGS.out, f"{f:03d}.{ARGS.ext}"), os.path.join(ARGS.out, "uv", f"{f:03d}.{ARGS.uvext}")
+        if ARGS.resume and (ARGS.uv == "only" or os.path.exists(p)) and (ARGS.uv == "no" or os.path.exists(q)):
+            continue
         apply(S, f)
         t = time.time()
-        p = os.path.join(ARGS.out, f"{f:03d}.{ARGS.ext}")
         if ARGS.uv != "only":
             picture(S, f).save(p, quality=ARGS.quality, **({"method": 6, "lossless": ARGS.quality >= 100} if ARGS.ext == "webp" else {}))
         t1 = time.time()
         if ARGS.uv != "no":
-            write_png16(os.path.join(ARGS.out, "uv", f"{f:03d}.png"), uv_map(S, f))
+            a = uv_map(S, f)
+            if ARGS.uvext == "png":
+                write_png16(q, a)
+            elif a.any():                       # frames without a block in sight get no file
+                Image.fromarray(np.round(a / 257).astype(np.uint8), "RGBA").save(q, lossless=True, exact=True, quality=100, method=6)
         print(f"frame {f:3d}  picture {t1 - t:6.1f}s  uv {time.time() - t1:5.1f}s  {p}", flush=True)
 
 
