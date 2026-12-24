@@ -4,7 +4,7 @@
     pip install bpy pillow numpy fonttools brotli skia-pathops OpenEXR
     python renders/hero/scene.py --frames 8,30,48,64 --out renders/hero/stills
 
-Writes OUT/000.webp (picture on the page colour #f5f5f7) and OUT/uv/000.png, 16-bit RGBA, linear values:
+Writes OUT/000.webp (008_5.webp for frame 8.5; picture on the page colour #f5f5f7) and OUT/uv/000.png, 16-bit RGBA, linear values:
     R = U, G = V (origin top left of the icon), B = (slot + 1) / 32, A = visible share of the icon's front face
 (--uvext webp writes the same map in 8 bit)
 Slots: 0-11 are the grid, left to right then top to bottom; 12-15 are the dock, left to right.
@@ -37,7 +37,7 @@ PAGE = (245, 245, 247)         # page colour the picture has to melt into
 def parse_args():
     a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
     p = argparse.ArgumentParser()
-    p.add_argument("--frames", default="0-71", help='"0-71", "0-71:3" or "8,30,48"')
+    p.add_argument("--frames", default="0-71", help='"0-71", "0-71:3", "8,30,48" or in-between frames "8.5-21.5:1"')
     p.add_argument("--size", type=int, default=1200)
     p.add_argument("--samples", type=int, default=64)
     p.add_argument("--noise", type=float, default=0.02, help="adaptive sampling threshold, 0 = off")
@@ -47,6 +47,7 @@ def parse_args():
     p.add_argument("--threads", type=int, default=0)
     p.add_argument("--uv", choices=["yes", "no", "only"], default="yes")
     p.add_argument("--uvext", choices=["png", "webp"], default="png", help="png = 16 bit, webp = 8 bit lossless, much lighter")
+    p.add_argument("--dither", choices=["yes", "no"], default="no", help="fine grain against banding; doubles the size of a lossless file")
     p.add_argument("--resume", action="store_true", help="skip frames already on disk")
     p.add_argument("--crop", default="", help="x0,y0,x1,y1 in 0..1, top left origin: draft of one area")
     return p.parse_args(a)
@@ -55,10 +56,21 @@ def parse_args():
 def parse_frames(s):
     out = []
     for part in s.split(","):
-        m = re.fullmatch(r"(\d+)(?:-(\d+))?(?::(\d+))?", part.strip())
-        a, b, st = int(m[1]), int(m[2] or m[1]), int(m[3] or 1)
-        out += range(a, b + 1, st)
-    return out
+        m = re.fullmatch(r"([\d.]+)(?:-([\d.]+))?(?::([\d.]+))?", part.strip())
+        a, b, st = float(m[1]), float(m[2] or m[1]), float(m[3] or 1)
+        out += [a + st * i for i in range(int((b - a) / st + 1e-6) + 1)]
+    return [int(f) if f == int(f) else f for f in out]
+
+
+def stem(f):
+    """file name of a frame: 8 -> 008, 8.5 -> 008_5"""
+    return f"{int(f):03d}" + ("" if f == int(f) else "_" + f"{f % 1:g}"[2:])
+
+
+def put(im, path, **kw):
+    """save under a temporary name first, so a file that exists is always complete"""
+    im.save(path + ".part", os.path.splitext(path)[1][1:].replace("jpg", "jpeg"), **kw)
+    os.replace(path + ".part", path)
 
 
 ARGS = parse_args()
@@ -973,7 +985,7 @@ def setup():
 
 
 def apply(S, f):
-    S["sc"].frame_set(f)
+    S["sc"].frame_set(int(f), subframe=f - int(f))
     S["cam"].location = cam_pos(f)
     S["phone"].matrix_world = phone_matrix(f)
     for i, ob in enumerate(S["icons"]):
@@ -1037,8 +1049,8 @@ def picture(S, f):
     fade = side_fade(f)
     y = delin(page + (np.maximum(rgba[..., :3], 0) + (1 - a) * page * shade - page) * fade) * 255
     touched = ((a > 1e-4) & (fade > .002)) | (shade < .9985)
-    rng = np.random.default_rng(f)
-    y = np.where(touched, y + rng.random(y.shape, np.float32) - .5, np.array(PAGE, np.float32))
+    rng = np.random.default_rng(int(f * 4))
+    y = np.where(touched, y + (rng.random(y.shape, np.float32) - .5) * (ARGS.dither == "yes"), np.array(PAGE, np.float32))
     return Image.fromarray(np.clip(np.round(y), 0, 255).astype(np.uint8))
 
 
@@ -1115,21 +1127,21 @@ def main():
     S = setup()
     print(f"scene ready in {time.time() - t0:.1f}s", flush=True)
     for f in parse_frames(ARGS.frames):
-        p, q = os.path.join(ARGS.out, f"{f:03d}.{ARGS.ext}"), os.path.join(ARGS.out, "uv", f"{f:03d}.{ARGS.uvext}")
+        p, q = os.path.join(ARGS.out, f"{stem(f)}.{ARGS.ext}"), os.path.join(ARGS.out, "uv", f"{stem(f)}.{ARGS.uvext}")
         if ARGS.resume and (ARGS.uv == "only" or os.path.exists(p)) and (ARGS.uv == "no" or os.path.exists(q)):
             continue
         apply(S, f)
         t = time.time()
         if ARGS.uv != "only":
-            picture(S, f).save(p, quality=ARGS.quality, **({"method": 6, "lossless": ARGS.quality >= 100} if ARGS.ext == "webp" else {}))
+            put(picture(S, f), p, quality=ARGS.quality, **({"method": 6, "lossless": ARGS.quality >= 100} if ARGS.ext == "webp" else {}))
         t1 = time.time()
         if ARGS.uv != "no":
             a = uv_map(S, f)
             if ARGS.uvext == "png":
                 write_png16(q, a)
             elif a.any():                       # frames without a block in sight get no file
-                Image.fromarray(np.round(a / 257).astype(np.uint8), "RGBA").save(q, lossless=True, exact=True, quality=100, method=6)
-        print(f"frame {f:3d}  picture {t1 - t:6.1f}s  uv {time.time() - t1:5.1f}s  {p}", flush=True)
+                put(Image.fromarray(np.round(a / 257).astype(np.uint8), "RGBA"), q, lossless=True, exact=True, quality=100, method=6)
+        print(f"frame {stem(f)}  picture {t1 - t:6.1f}s  uv {time.time() - t1:5.1f}s  {p}", flush=True)
 
 
 if __name__ == "__main__":
