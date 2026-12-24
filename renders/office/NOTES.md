@@ -2,6 +2,13 @@
 
 **Trạng thái: đang làm.** Cảnh và khối đã chốt. Đang dựng đợt nhanh 17 hình ngang 1600x1000, rồi tới bản cuối đè cùng tên. Hình nào đã có thì `ready: true` trong `out/views.json`.
 
+## Cho phiên ghép trang
+- Đã làm ba góp ý (ánh trời +18%, ánh ấm ra bậc thềm, hai khung tranh cạnh logo) và xuất lại khối cùng lượt: 259.346 tam giác. Hãy tải lại `mesh.bin`, `scene.json`, `views.json`.
+- `views.json`: chỉ nạp hình có `ready: true`; `size` là cỡ thật của tệp; `doorReady` cho hình cửa riêng. Mỗi lần đẩy hình đều cập nhật tệp này.
+- Giữa các mốc, máy quay đi theo nội suy PCHIP từng thành phần của `eye` và `look`, giống `pose()` trong `scene.py`.
+- Thứ tự dựng đợt nhanh: 0-5, 13-16, rồi 6-12. Sau đó bản cuối ngang, dọc, cửa riêng, cuối cùng là hình bù.
+- Hai phiên không nhắn trực tiếp được cho nhau từ phía này, nên mọi trả lời nằm ở mục này.
+
 ## Chạy
 ```bash
 pip install bpy numpy pillow fonttools skia-pathops
