@@ -53,7 +53,7 @@ def materials():
     g['glass'] = pane('glass'); g['gfront'] = pane('gfront', (.97, .98, .98), .32)
     g['upglass'] = plain('upglass', '#0c1626', .06, 0, 0, 0, Specular_IOR_Level=.9)
     g['lamp'] = glow('lamp', SOFT, 9); g['strip'] = glow('strip', SOFT, 7); g['ember'] = glow('ember', AMBER, 5); g['halo'] = glow('halo', (1, .97, .93), 1.9); g['halo2'] = glow('halo2', (1, .96, .91), 1.35)
-    g['ink'] = plain('ink', '#2b4a9a', .5); g['red'] = plain('red', '#b8453a', .5); g['board'] = plain('board', '#efefec', .16, 0, 0, 0, Coat_Weight=.4); g['poster'] = plain('poster', '#13233f', .45); g['pink'] = plain('pink', '#d99a92', .6)
+    g['ink'] = plain('ink', '#14285c', .5); g['red'] = plain('red', '#b8453a', .5); g['board'] = plain('board', '#efefec', .16, 0, 0, 0, Coat_Weight=.4); g['poster'] = plain('poster', '#13233f', .45); g['pink'] = plain('pink', '#d99a92', .6)
     m = Mat('tv'); s = m('SeparateXYZ', Vector=m.pos)
     r = m.math('ADD', m.math('MULTIPLY', s.outputs[1], -.38), m.math('MULTIPLY', s.outputs[2], .55)); c = m.ramp(m.math('ADD', r, .5), (.1, (.002, .006, .017)), (.62, (.007, .021, .058)), (1, (.018, .046, .11)))
     m.put(m.o.inputs[0], m('AddShader', _0=m('Emission', Color=c, Strength=1.5), _1=m('BsdfGlossy', Color=(.03,) * 3, Roughness=.08))); g['tv'] = m.m
@@ -524,9 +524,9 @@ class Office:
         for x in (4.95, 5.85, 6.75):
             a, b = V(x, 8.95, 3.07), V(x, 9.03, 2.945); p.cyl((x, 8.95, 3.165), (x, 8.95, 3.08), .008, g['black'], 8); p.cyl(a - (b - a) * .35, b, .036, g['black'], 18, .003); c = b + (b - a) * .012; e = unit(b - a)
             p.cyl(b - e * .002, c, .028, g['lamp'], 16, .0005); o = V(x, 9.99, 1.75) - c; s.spot(tuple(c + e * .01), tuple(o), 210, 66)
-        for x, y in ((11.2, 4.4), (13.8, 4.0), (16.3, 4.6), (11.2, 8.0), (12.9, 8.5), (14.8, 8.5), (16.4, 7.8), (16.45, 6.2)): s.down(p, x, y, 2.92, 24)
+        for x, y in ((11.2, 4.4), (13.8, 4.0), (16.3, 4.6), (11.2, 8.0), (12.9, 8.5), (14.8, 8.5), (16.4, 7.8), (16.45, 6.2)): s.down(p, x, y, 2.92, 37)
         for q, d, a, b in (((13.8, 4.50, 3.06), (0, .75, .5), 4.3, .03), ((13.8, 7.90, 3.06), (0, -.75, .5), 4.3, .03), ((11.60, 6.2, 3.06), (.75, 0, .5), .03, 3.2), ((16.0, 6.2, 3.06), (-.75, 0, .5), .03, 3.2)):
-            o = s.area(q, d, max(a, b), .03, 26 * max(a, b) / 4.3, SOFT, 170)
+            o = s.area(q, d, max(a, b), .03, 40 * max(a, b) / 4.3, SOFT, 170)
             if b > a: o.rotation_euler = Vector(d).to_track_quat('-Z', 'X').to_euler()
         for x, y, z in ((-2.4, 3.75, 3.2), (6.2, 6.4, 3.2), (13.8, 6.2, 3.22)):
             p.box(x - .47, x + .47, y - .47, y + .47, z - .028, z + .01, g['white'], .012); p.box(x - .29, x + .29, y - .29, y + .29, z - .031, z - .02, g['skirt'], .006)

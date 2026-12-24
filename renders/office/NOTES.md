@@ -8,8 +8,9 @@
 - Giữa các mốc, máy quay đi theo nội suy PCHIP từng thành phần của `eye` và `look`, giống `pose()` trong `scene.py`.
 - Bầu trời sau cửa sổ trái: đã tách riêng. Máy quay (kể cả nhìn qua kính) thấy trời xanh đậm dịu dần xuống chân trời, chỗ sáng nhất khoảng 52% trắng; ánh trời chiếu vào cảnh và phản chiếu giữ y như cũ. Áp dụng cho d-06 tới d-12 của đợt nhanh và toàn bộ bản cuối; d-00 tới d-05 bản nhanh vẫn là trời cũ.
 - Sửa thêm biển số nhà "S2.05" bị mất số 0. Chỉ nằm trong hình, khối không đổi, không cần tải lại `mesh.bin`.
-- Bản cuối bắt đầu từ d-00 tới d-05.
-- Thứ tự dựng đợt nhanh: 0-5, 13-16, rồi 6-12. Sau đó bản cuối ngang, dọc, cửa riêng, cuối cùng là hình bù.
+- Đợt nhanh 17 hình ngang 1600x1000 đã đủ. Bản cuối dựng theo thứ tự: d-00..05, cửa riêng ngang, m-00..05, cửa riêng dọc, 13..16, 6..12, rồi 15 hình bù. Hình đang có trong `out/views/` sẽ được thay đè dần, `views.json` ghi cỡ thật.
+- Bản cuối có đổi nhẹ so với đợt nhanh: phòng họp sáng hơn (tường từ khoảng 65% lên khoảng 72%), chữ trên bảng trắng đậm hơn, poster đủ chữ "digital". Khối không đổi.
+- Khi trộn hình: nếu đường từ mắt của một hình tới điểm đang vẽ đi xuyên một tấm `glass` mà đường từ máy quay của trang thì không, hãy giảm mạnh trọng số hình đó. Nếu không, tường trái phòng họp ở p khoảng 0,79 dính bóng mờ của cánh cửa kính (thấy rõ trong `preview/check-790.webp`). Hình bù số 14 chụp chỗ này không qua kính.
 - Hai phiên không nhắn trực tiếp được cho nhau từ phía này, nên mọi trả lời nằm ở mục này.
 
 ## Chạy
@@ -34,9 +35,21 @@ Logo SP lấy đúng nét đã đồ trong `renders/hero/scene.py`. Màn hình m
 - Nét vẽ dán sát mặt (dòng chữ nhỏ, chữ poster, sơ đồ trên bảng, logo trên tivi) mỏng dưới 4 mm nên chỉ có trong hình, không xuất khối.
 - Đường máy quay giữa các mốc: nội suy PCHIP theo p, hàm `pose()` trong `scene.py`; các mốc ghi trong `views.json`.
 
+## Tự kiểm
+`check.py mix` chiếu hình đợt nhanh lên khối đã xuất, tại 4 góc nằm giữa hai mốc, so với hình Cycles dựng thật ở đúng góc đó. Ảnh ghép `preview/check-*.webp`: trái là chiếu, giữa là thật, phải là sai khác nhân 4, hồng là chỗ hở.
+
+| p | hở | lệch trung vị | lệch trung bình | điểm lệch quá 24/255 |
+|---|---|---|---|---|
+| 0,2425 | 1,11% | 1,35 | 5,37 | 4,16% |
+| 0,41 | 2,80% | 1,00 | 3,72 | 3,06% |
+| 0,575 | 3,46% | 1,15 | 2,66 | 1,15% |
+| 0,79 | 1,45% | 1,99 | 5,87 | 6,65% |
+
+Khối và hình trùng nhau: sai khác chỉ nằm ở viền nét, ở cửa sổ (d-03..05 bản nhanh còn trời cũ) và ở tường nhìn xuyên kính. Chưa có hình bù trong lần đo này.
+
 ## Chỗ hở
-Đo trên 80 điểm dọc đường máy quay, mỗi điểm thêm lệch ngang ±0,18 m, khung ngang và dọc, lưới 192x120: 34 hình chính còn hở 1,8% số điểm. `check.py fill` chọn thêm 14 góc hình bù (`fill.json`), theo tính toán còn 0,24%.
+Đo trên 80 điểm dọc đường máy quay, mỗi điểm thêm lệch ngang ±0,18 m, khung ngang và dọc, lưới 192x120: 34 hình chính còn hở 1,8% số điểm. `check.py fill` chọn thêm 14 góc hình bù (`fill.json`), theo tính toán còn 0,24%. Góc thứ 15 thêm tay để có tường phòng họp không nhìn xuyên kính.
 
 ## Thời gian
 Máy cloud 4 nhân, không có card đồ hoạ. Hình 960x600, 40 mẫu: 155-190 giây một hình khi chạy hai hình cùng lúc.
-Hình cuối giảm còn ngang 2240x1400, dọc 900x1738, 32-40 mẫu. Thời gian thật của từng đợt sẽ ghi ở đây khi xong.
+Hình cuối giảm còn ngang 2240x1400, dọc 900x1738, 32-40 mẫu. Đợt nhanh 1600x1000, 32 mẫu: 340-480 giây một hình khi chạy hai hình cùng lúc, cả đợt 69 phút. Thời gian bản cuối sẽ ghi ở đây khi xong.
