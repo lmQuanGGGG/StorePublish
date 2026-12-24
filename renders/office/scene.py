@@ -597,7 +597,9 @@ def main():
     for o in bpy.data.objects:
         if o.type == 'MESH': me = o.data; me.calc_loop_triangles(); drawn[o['kind']] = drawn.get(o['kind'], 0) + len(me.loop_triangles)
         dr = o.get('kind', '').startswith('door')
-        if a.set.startswith('door-'): o.is_holdout = not dr
+        if a.set.startswith('door-'):
+            o.is_holdout = not dr
+            if o.get('kind') == 'glass': o.visible_camera = False                            # kính khác không để lại vệt trong hình cửa
         elif dr: o.hide_render = True
     if os.environ.get('TRIS'): sys.exit(print(sorted(((sum(1 for o in bpy.data.objects if o.data == m) * len(m.loop_triangles), m.name) for m in bpy.data.meshes), reverse=True)[:22]))
     print('dựng xong %.1fs' % (time.time() - t), drawn, sum(drawn.values()), flush=True); os.makedirs(a.out, exist_ok=True); L = shots(a.set)
