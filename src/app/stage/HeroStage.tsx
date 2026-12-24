@@ -4,7 +4,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import "./stage.css";
-import { CAPTIONS, clamp01, seam, seg, SHOTS, smooth, type Span } from "./timeline";
+import { CAPTIONS, clamp01, HOUSE, seg, SHOTS, smooth, type Span } from "./timeline";
 import type { Opening, Sheet, Walk } from "./walk";
 
 type HeroStageProps = {
@@ -28,8 +28,6 @@ const ROOMS = [
 
 /** Màn hình dọc: biển chữ xếp thành hai tầng, mô tả nằm dưới chân ảnh. Phải trùng với điều kiện trong stage.css. */
 const PORTRAIT = "(max-aspect-ratio: 1/1)";
-/** Hai tấm ảnh mở trang chứa phần nào của ảnh gốc: trái, trên, phải, dưới. */
-const POSTER = { wide: [-520, 0, 1448, 1086], tall: [330, 150, 1216, 1086] };
 /** Bao lâu thì đèn trong nhà rồi biển chữ sáng hết (giây). */
 const LIGHTS = 2.3;
 
@@ -66,7 +64,6 @@ export default function HeroStage({ lang, title, description, pricingLabel, calc
     const foot = root.querySelector<HTMLElement>("[data-foot]");
     const sheetBox = root.querySelector<HTMLElement>("[data-sheet]");
     const sheetText = sheetBox?.firstElementChild as HTMLElement | null | undefined;
-    const seams = Array.from(root.querySelectorAll<HTMLElement>("[data-seam]"));
     // Khung nhìn dính ngay dưới thanh menu.
     const bar = parseFloat(getComputedStyle(view).top) || 0;
 
@@ -77,11 +74,10 @@ export default function HeroStage({ lang, title, description, pricingLabel, calc
     const signName = () => `${langRef.current}${portrait.matches ? "-tall" : ""}` as const;
     /** Cảnh 3D mở màn trùng khít với tấm ảnh nền: đo thẳng chỗ tấm ảnh đang nằm. */
     const opening = (): Opening => {
-      const [left, top, right] = portrait.matches ? POSTER.tall : POSTER.wide;
-      const box = poster.getBoundingClientRect(), frame = view.getBoundingClientRect(), unit = box.width / (right - left);
-      return { unit, x: box.left - frame.left - left * unit, y: box.top - frame.top - top * unit };
+      const box = poster.getBoundingClientRect(), frame = view.getBoundingClientRect();
+      return { x: box.left - frame.left + box.width / 2, y: box.top - frame.top + box.height / 2, width: box.width };
     };
-    const fit = () => stage?.resize(view.clientWidth, view.clientHeight, opening());
+    const fit = () => stage?.resize(view.clientWidth, view.clientHeight, opening(), portrait.matches);
 
     const measure = () => {
       if (still) return 0;
@@ -116,11 +112,6 @@ export default function HeroStage({ lang, title, description, pricingLabel, calc
         element.style.visibility = alpha > 0 ? "visible" : "hidden";
         element.style.setProperty("--rise", (p < (span[0] + span[1]) / 2 ? 1 - alpha : alpha - 1).toFixed(3));
       }
-      seams.forEach((element, index) => {
-        const x = seam(p, SHOTS.wipes[index]);
-        element.style.visibility = x > 1.1 || x < -0.1 ? "hidden" : "visible";
-        element.style.transform = `translate3d(${(x * view.clientWidth).toFixed(1)}px, 0, 0) translateX(-50%)`;
-      });
       // Nền tối dưới chữ chỉ đậm khi có chữ, còn lại để phòng sáng như ảnh.
       if (shade) shade.style.opacity = words.toFixed(3);
       if (foot) foot.style.opacity = (1 - smooth(seg(p, SHOTS.foot))).toFixed(3);
@@ -197,10 +188,13 @@ export default function HeroStage({ lang, title, description, pricingLabel, calc
     window.addEventListener("scroll", onScroll, { passive: true });
     if (finePointer && !still) window.addEventListener("pointermove", onPointer, { passive: true });
     onScroll();
-    setSignRef.current = () => stage?.setSign(signName()).then(redraw, () => undefined);
+    setSignRef.current = () => {
+      stage?.setSign(signName());
+      redraw();
+    };
 
     import("./walk")
-      .then(({ createWalk }) => (gone ? null : createWalk({ canvas, sign: signName(), onAsset: redraw, onLost: giveUp })))
+      .then(({ createWalk }) => (gone ? null : createWalk({ canvas, sign: signName(), tall: portrait.matches, onAsset: redraw, onLost: giveUp })))
       .then((opened) => {
         if (!opened) return;
         if (gone) return opened.dispose();
@@ -232,11 +226,10 @@ export default function HeroStage({ lang, title, description, pricingLabel, calc
       <div className="hero-stage-view">
         <h1 className="sr-only">{title[0]}. {title[1]}</h1>
         <picture>
-          <source media={PORTRAIT} srcSet={`/walk/open-${lang}-tall.webp`} />
-          <img className="hero-stage-poster" src={`/walk/open-${lang}.webp`} alt="" fetchPriority="high" />
+          <source media={PORTRAIT} srcSet={`${HOUSE}/open-${lang}-tall.webp`} />
+          <img className="hero-stage-poster" src={`${HOUSE}/open-${lang}.webp`} alt="" fetchPriority="high" />
         </picture>
         <canvas ref={canvasRef} className="hero-stage-canvas" aria-hidden="true" />
-        {SHOTS.wipes.map(([from]) => <div className="hero-stage-seam" data-seam key={from} aria-hidden="true" />)}
         <div className="hero-stage-shade" data-shade aria-hidden="true" />
         <div className="hero-stage-foot" data-foot aria-hidden="true" />
 

@@ -39,7 +39,7 @@ const ease = (value: number, goal: number, dt: number, speed: number) => {
   return Math.abs(next - goal) < 0.0004 ? goal : next;
 };
 
-// Khu "Chi tiết toàn bộ dịch vụ": sản phẩm thật bung ra quanh tiêu đề rồi bay vượt qua người xem, sau đó bảy nhóm dịch vụ
+// Khu "Chi tiết toàn bộ dịch vụ": sản phẩm thật bung ra quanh tiêu đề rồi bay vượt qua người xem, sau đó các nhóm dịch vụ
 // lần lượt trượt lên như một cuộn phim. Cuộn trang tới đâu thì tới nhóm đó, danh sách dài thì tự trôi theo.
 // Mọi thứ đứng trên một khung nhìn dính dưới thanh menu; chiều cao khu do `fit` đo theo số dịch vụ.
 export default function ServicesStage({ lang, title, lead }: ServicesStageProps) {

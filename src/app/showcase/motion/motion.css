@@ -1,0 +1,68 @@
+/* Khu video motion graphic (MotionFilms.tsx): khung dính dưới thanh menu một quãng ngắn, đủ để màn hình lớn dựng lên và hai cánh mở ra. */
+.motion { position: relative; color: #16171a; background: #f5f5f7; }
+.motion[data-live] { height: calc(100svh - 48px + 66vh); }
+.motion-view { display: grid; grid-template-rows: auto 1fr; overflow: clip; padding: 90px var(--page-x); gap: 44px; }
+.motion[data-live] .motion-view { position: sticky; top: 48px; height: calc(100svh - 48px); min-height: 480px; padding-block: clamp(28px, 5svh, 60px) clamp(20px, 3.4svh, 40px); gap: 0; perspective: 1700px; perspective-origin: 50% 46%; }
+
+.motion-head { display: grid; grid-template-columns: auto minmax(0, 400px); align-items: end; justify-content: space-between; gap: 14px 40px; }
+.motion-head h2 { margin: 0; font-size: clamp(38px, 5vw, 84px); font-weight: 700; line-height: 1.04; letter-spacing: var(--khit); word-spacing: .05em; }
+.motion-head p { margin: 0; color: #5f636e; font-size: clamp(15px, 1.1vw, 17px); line-height: 1.55; }
+.portfolio-showcase .motion-cta { display: inline-flex; align-items: center; gap: 7px; margin-top: 16px; padding: 12px 18px; border-radius: 999px; color: #fff; background: #16171a; font: 560 15px/1 var(--font-grotesk), sans-serif; letter-spacing: -.01em; transition: background .25s ease; }
+.portfolio-showcase .motion-cta:hover { background: #3a3c43; }
+
+.motion-list { --tall: min(100svh - 48px - clamp(28px, 5svh, 60px) - clamp(20px, 3.4svh, 40px) - clamp(120px, 11vw, 180px) - 128px, 29.2vw); display: flex; align-items: center; justify-content: center; gap: clamp(18px, 2vw, 34px); align-self: center; margin: 0; padding: 0; list-style: none; }
+.motion[data-live] .motion-list, .motion[data-live] .motion-card { transform-style: preserve-3d; }
+/* Bề ngang ghi thẳng: để tự tính thì Safari lấy cỡ gốc của video, ba màn hình lệch hàng. */
+.motion-card { flex: none; width: calc(var(--tall) * 9 / 16); }
+.motion-card[data-wide] { width: calc(var(--tall) * 16 / 9); }
+/* Trong mã thì video chính đứng đầu; trên màn hình rộng nó đứng giữa. */
+.motion-card:nth-child(1) { order: 2; }
+.motion-card:nth-child(2) { order: 1; }
+.motion-card:nth-child(3) { order: 3; }
+.motion-screen { position: relative; height: var(--tall); background: #16171a; box-shadow: 0 40px 70px -40px rgba(22, 23, 26, .5); }
+.motion[data-live] .motion-screen { transform-style: preserve-3d; will-change: transform; }
+/* Bản lề của hai cánh nằm ở mép giáp màn hình lớn; càng khép càng tối. */
+.motion-card:nth-child(2) .motion-screen { transform-origin: 100% 50%; }
+.motion-card:nth-child(3) .motion-screen { transform-origin: 0 50%; }
+.motion-screen::after { content: ""; position: absolute; inset: 0; background: #0b0c10; opacity: var(--dark, 0); pointer-events: none; }
+/* Bề dày: mép dưới của màn hình lớn lúc nằm ngửa, mép bản lề của hai cánh lúc còn khép. */
+.motion[data-live] .motion-screen::before { content: ""; position: absolute; background: linear-gradient(#33363d, #1b1d22); pointer-events: none; }
+.motion-card:nth-child(1) .motion-screen::before { left: 0; right: 0; top: 100%; height: 16px; transform: rotateX(-90deg); transform-origin: 50% 0; }
+.motion-card:nth-child(2) .motion-screen::before { top: 0; bottom: 0; left: 100%; width: 16px; transform: rotateY(90deg); transform-origin: 0 50%; }
+.motion-card:nth-child(3) .motion-screen::before { top: 0; bottom: 0; right: 100%; width: 16px; transform: rotateY(-90deg); transform-origin: 100% 50%; }
+.motion-screen video { display: block; width: 100%; height: 100%; object-fit: cover; cursor: pointer; }
+.motion-note { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; align-items: center; gap: 6px 10px; height: 104px; margin-top: 14px; opacity: var(--notes, 1); }
+.motion-note strong { font-size: clamp(17px, 1.35vw, 21px); font-weight: 650; line-height: 1.25; letter-spacing: var(--khit-nho); }
+.motion-note p { grid-column: 1 / -1; max-width: 46ch; margin: 0; color: #5f636e; font-size: 15px; line-height: 1.45; text-wrap: pretty; }
+.motion-keys { display: flex; gap: 6px; }
+.motion-keys button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 36px; height: 36px; padding: 0 9px; border: 0; border-radius: 999px; color: #16171a; background: #e6e7eb; font: 560 14px/1 var(--font-grotesk), sans-serif; letter-spacing: -.01em; cursor: pointer; transition: background .2s ease, color .2s ease; }
+.motion-keys button:hover, .motion-keys button[aria-pressed="true"] { color: #fff; background: #16171a; }
+.motion-keys button:focus-visible, .motion-cta:focus-visible { outline: 3px solid #f5702f; outline-offset: 2px; }
+.motion-keys span { display: none; }
+.motion-card[data-wide] .motion-keys span { display: inline; }
+.motion-card[data-wide] .motion-keys button:last-child { padding: 0 14px 0 11px; }
+
+/* Điện thoại cầm ngang, cửa sổ thấp: không đủ chỗ để ghim cả tiêu đề lẫn màn hình, cho trôi bình thường. */
+@media (max-height: 560px) {
+  .motion[data-live], .motion[data-live] .motion-view { height: auto; min-height: 0; }
+  .motion[data-live] .motion-view { position: static; padding-block: 40px 60px; gap: 34px; }
+  .motion-list { --tall: min(100svh - 48px - 30px, 29.2vw); }
+}
+/* Điện thoại cầm dọc: tiêu đề trôi qua trước, rồi hàng màn hình mới dính lại giữa khung nhìn. */
+@media (max-width: 760px) {
+  .motion[data-live] { height: auto; }
+  .motion[data-live] .motion-view { position: static; display: block; height: auto; min-height: 0; padding: 34px var(--page-x) 20px; perspective: none; }
+  .motion[data-live] .motion-view::after { content: ""; display: block; height: 26vh; } /* quãng để hàng màn hình đứng yên */
+  .motion-head { grid-template-columns: 1fr; }
+  .motion[data-live] .motion-list { position: sticky; top: calc(48px + (100svh - 48px - var(--tall) - 112px) / 2); margin-top: 30px; }
+  .motion-list { --tall: min(100svh - 48px - 40px - 112px, 118vw); justify-content: start; gap: 16px; margin-inline: calc(var(--page-x) * -1); padding: 0 var(--page-x); overflow: auto hidden; scroll-snap-type: x mandatory; scroll-padding-inline: var(--page-x); scrollbar-width: none; }
+  .motion-list::-webkit-scrollbar { display: none; }
+  .motion-card { scroll-snap-align: start; }
+  .motion-card:nth-child(n) { order: 0; }
+  .motion-card:nth-child(n) .motion-screen { transform-origin: 0 50%; }
+  .motion-card:nth-child(n + 2) .motion-screen::before { display: none; }
+  .motion-card[data-wide] { width: calc(var(--tall) * 9 / 16); }
+  .motion-note { height: 100px; margin-top: 12px; }
+  .motion-card[data-wide] .motion-keys span { display: none; }
+  .motion-card[data-wide] .motion-keys button:last-child { padding: 0 9px; }
+}

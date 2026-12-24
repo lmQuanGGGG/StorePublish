@@ -13,7 +13,7 @@ type Rise = {
 };
 
 // Hiệu ứng cuộn cho khu tính phí và chi phí; chỉ đổi cách hiện ra, không đụng nội dung hay cách tính.
-// - [data-calc]: hai cột của bảng tính ráp lại từ hai phía, từng lựa chọn trượt vào chỗ.
+// - [data-calc]: kệ khối nhô lên từng ô, từng thẻ nghiêng vào chỗ, tờ báo giá chạy ra từ khe máy.
 // - [data-book]: thẻ chi phí và thẻ ghi chú mở ra như hai trang sách; [data-read] thì đoạn nào tới tầm mắt đoạn đó đậm lên.
 export default function LowerMotion() {
   useEffect(() => {
@@ -29,18 +29,12 @@ export default function LowerMotion() {
     const media = gsap.matchMedia();
 
     media.add("(prefers-reduced-motion: no-preference)", () => {
-      for (const row of all("[data-calc='pick'] label")) rise(row, { from: { x: -54, rotationY: 24, opacity: 0, transformOrigin: "0% 50%" }, span: ["top 99%", "top 78%"] });
-      for (const line of all("[data-read] > p")) rise(line, { from: { opacity: 0.16 }, span: ["top 84%", "top 60%"] });
-    });
-
-    media.add("(min-width: 1024px) and (prefers-reduced-motion: no-preference)", () => {
-      for (const card of all("[data-calc='pick'] > *")) rise(card, { from: { y: 120, rotationX: -20, rotationY: 9, opacity: 0, transformOrigin: "50% 0%" }, span: ["top 100%", "top 66%"] });
-      for (const column of all("[data-calc='sum']")) {
-        (Array.from(column.children) as HTMLElement[]).forEach((card, index) => rise(card, { from: { y: 90 + index * 70, rotationY: -32, opacity: 0, transformOrigin: "100% 50%" }, span: ["top 100%", "top 52%"], trigger: column }));
+      for (const [index, tile] of all("[data-calc='pick'] .tiles button").entries()) {
+        rise(tile, { from: { y: 70 + (index % 4) * 34, rotationX: -34, opacity: 0, transformOrigin: "50% 100%" }, span: ["top 104%", "top 80%"], trigger: tile.parentElement ?? tile });
       }
-    });
-    media.add("(max-width: 1023px) and (prefers-reduced-motion: no-preference)", () => {
-      for (const card of all("[data-calc] > *")) rise(card, { from: { y: 80, rotationX: -24, opacity: 0, transformOrigin: "50% 0%" }, span: ["top 100%", "top 74%"] });
+      for (const card of all("[data-calc='pick'] > .calc-card")) rise(card, { from: { y: 90, rotationX: -18, opacity: 0, transformOrigin: "50% 0%" }, span: ["top 100%", "top 74%"] });
+      for (const paper of all("[data-calc='sum'] .paper")) rise(paper, { from: { yPercent: -101 }, to: { yPercent: 0, ease: "none" }, span: ["top 100%", "top 72%"], trigger: paper.parentElement ?? paper });
+      for (const line of all("[data-read] > p")) rise(line, { from: { opacity: 0.16 }, span: ["top 84%", "top 60%"] });
     });
 
     media.add("(min-width: 768px) and (prefers-reduced-motion: no-preference)", () => {
@@ -55,12 +49,15 @@ export default function LowerMotion() {
     });
 
     // Đổi nhóm trong bảng tính hay đổi ngôn ngữ làm trang dài ngắn khác đi: chờ yên rồi đo lại các mốc cuộn.
+    // Cột báo giá cao hơn màn hình thì để nó trôi lên tới khi thấy hết phần gửi rồi mới dính.
     let timer = 0;
+    const columns = all("[data-calc='sum']");
     const sized = new ResizeObserver(() => {
+      for (const column of columns) column.style.top = `${Math.min(60, window.innerHeight - column.offsetHeight - 16)}px`;
       window.clearTimeout(timer);
       timer = window.setTimeout(() => ScrollTrigger.refresh(true), 160);
     });
-    sized.observe(document.body);
+    for (const target of [document.body, ...columns]) sized.observe(target);
     return () => {
       window.clearTimeout(timer);
       sized.disconnect();

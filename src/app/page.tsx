@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, type CSSProperties } from "react";
 import Image from "next/image";
 import {
   Smartphone,
@@ -10,16 +10,21 @@ import {
   MessageSquare,
   Menu,
   X,
-  SquareArrowOutUpRight,
   Mail
 } from "lucide-react";
 import { translations } from "./translations";
-import CardDeal from "./stage/CardDeal";
 import HeroStage from "./stage/HeroStage";
 import Finale from "./lower/Finale";
 import LowerMotion from "./lower/LowerMotion";
 import RollingNumber from "./lower/RollingNumber";
 import ServicesStage from "./lower/ServicesStage";
+import Builds from "./quote/Builds";
+import Dial from "./quote/Dial";
+import type { Kind } from "./quote/kinds";
+import Machine from "./quote/Machine";
+import OptionRow from "./quote/OptionRow";
+import Packages from "./quote/Packages";
+import ServiceTiles from "./quote/ServiceTiles";
 import SectionTitle from "./SectionTitle";
 import Showcase from "./showcase/Showcase";
 import SmoothScroll, { scrollToSection } from "./SmoothScroll";
@@ -27,7 +32,6 @@ import SmoothScroll, { scrollToSection } from "./SmoothScroll";
 export default function Home() {
   const [lang, setLang] = useState<'vi' | 'en'>('vi');
   const t = translations[lang];
-  const serviceTabsRef = useRef<HTMLDivElement>(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('platform');
   const [basePrice, setBasePrice] = useState(1800000);
@@ -110,57 +114,6 @@ export default function Home() {
   const [isCopied, setIsCopied] = useState(false);
 
   useEffect(() => {
-    const tabs = serviceTabsRef.current;
-    if (!tabs) return;
-
-    let frameId: number;
-    let pausedUntil = 0;
-    let isHovering = false;
-    let isOnScreen = false; // Ngoài màn hình thì đứng yên, khỏi tốn máy.
-    let previousTime = performance.now();
-    let virtualScroll = tabs.scrollLeft;
-    const getLoopWidth = () => {
-      const firstSet = tabs.querySelector<HTMLElement>('[data-service-tab-set]');
-      const gap = Number.parseFloat(getComputedStyle(tabs).gap) || 0;
-      return firstSet ? firstSet.offsetWidth + gap : 0;
-    };
-    const pause = () => { pausedUntil = Date.now() + 3000; };
-    const pauseOnHover = () => { isHovering = true; };
-    const resumeAfterHover = () => {
-      isHovering = false;
-      previousTime = performance.now();
-      virtualScroll = tabs.scrollLeft;
-    };
-    const scrollTabs = (currentTime: number) => {
-      const elapsed = Math.min(currentTime - previousTime, 100);
-      previousTime = currentTime;
-      if (isOnScreen && !isHovering && Date.now() > pausedUntil && tabs.scrollWidth > tabs.clientWidth) {
-        const loopWidth = getLoopWidth();
-        virtualScroll += elapsed * 0.04;
-        if (loopWidth > 0 && virtualScroll >= loopWidth) virtualScroll -= loopWidth;
-        tabs.scrollLeft = virtualScroll;
-      }
-      frameId = requestAnimationFrame(scrollTabs);
-    };
-
-    tabs.addEventListener('pointerdown', pause);
-    tabs.addEventListener('wheel', pause);
-    tabs.addEventListener('mouseenter', pauseOnHover);
-    tabs.addEventListener('mouseleave', resumeAfterHover);
-    const observer = new IntersectionObserver(([entry]) => { isOnScreen = entry.isIntersecting; });
-    observer.observe(tabs);
-    frameId = requestAnimationFrame(scrollTabs);
-    return () => {
-      observer.disconnect();
-      cancelAnimationFrame(frameId);
-      tabs.removeEventListener('pointerdown', pause);
-      tabs.removeEventListener('wheel', pause);
-      tabs.removeEventListener('mouseenter', pauseOnHover);
-      tabs.removeEventListener('mouseleave', resumeAfterHover);
-    };
-  }, [lang]);
-
-  useEffect(() => {
     const sections = document.querySelectorAll<HTMLElement>('[data-reveal], [data-reveal-item], [data-ink]');
     const observer = new IntersectionObserver(
       (entries) => {
@@ -213,7 +166,8 @@ export default function Home() {
   };
 
   const selectPackage = (type: string, price: number, name: string) => {
-    selectCalcBase(type, price, name);
+    // Gói đang chọn sẵn mà bấm "Chọn" thì giữ nguyên, không bỏ chọn như khi bấm trong bảng tính.
+    if (baseType !== type) selectCalcBase(type, price, name);
     scrollToSection("calculator");
   };
 
@@ -279,6 +233,21 @@ export default function Home() {
   const devTotal = Object.values(devServices).reduce((sum, s) => s.selected ? sum + s.price : sum, 0);
   const activeDevServices = Object.values(devServices).filter(s => s.selected && s.category !== 'film');
   const activeFilmServices = Object.values(devServices).filter(s => s.selected && s.category === 'film');
+
+  /** Dịch vụ đi kèm của nhóm đang mở. */
+  const tabAddons = (Object.entries(addons) as [keyof typeof addons, (typeof addons)[keyof typeof addons]][])
+    .filter(([key, addon]) => addon.categories.includes(activeTab) && !((key === "androidTester600" || key === "androidTester800") && baseType === "ios"));
+  /** Giá gốc gạch ngang, đã nhân hệ số. */
+  const wasPrice = (text: string) => formatMoney(Math.round(parseInt(text.replace(/[^0-9]/g, '')) * multiplier));
+  /** Những khối đang đứng trên máy báo giá. */
+  const machineKinds: Kind[] = [
+    ...(devAccountIncluded ? ["account" as const]
+      : baseType === "android" || baseType === "ios" ? [baseType as Kind]
+      : baseType === "combo" ? ["android" as const, "ios" as const]
+      : baseType ? ["android" as const, "ios" as const, "care" as const] : []),
+    ...new Set([...activeDevServices, ...activeFilmServices].map((service) => service.category as Kind)),
+    ...activeAddons.map(() => "addon" as const),
+  ];
 
   const openFilmQuote = () => {
     if (!devAccountIncluded && baseType) {
@@ -579,565 +548,213 @@ export default function Home() {
 
       <SmoothScroll />
       <Showcase lang={lang} onQuoteFilm={openFilmQuote} />
-      <CardDeal />
       <LowerMotion />
 
-      {/* Pricing Packages */}
-      <section id="packages" data-reveal className="py-20 scroll-mt-12 relative z-10">
-        <div className="max-w-6xl mx-auto px-4 md:px-6">
-          <div className="text-center mb-16">
-            <SectionTitle text={t.pricing_title} ink />
-            <p className="section-lead">{t.pricing_desc}</p>
-          </div>
+      {/* Bảng giá phát hành và dịch vụ phát triển: nội dung ở quote/packs.ts */}
+      <Packages
+        language={lang}
+        title={t.pricing_title}
+        lead={t.pricing_desc}
+        select={t.btn_select}
+        onPick={({ type, price, name }) => selectPackage(type, price, name)}
+      />
+      <Builds
+        language={lang}
+        title={lang === 'vi' ? 'Dịch vụ *phát triển*' : 'Development *services*'}
+        lead={lang === 'vi' ? 'Bên cạnh xuất bản App, chúng tôi cung cấp dịch vụ Lập trình phần mềm toàn diện.' : 'Besides App Publishing, we provide full software development services.'}
+        select={t.btn_select}
+        onPick={(tab) => {
+          if (tab) setActiveTab(tab);
+          scrollToSection("calculator");
+        }}
+      />
 
-          <div data-deal className="deal-grid grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            {/* Card 1 */}
-            <div data-tilt="7" className="deal-card bg-white rounded-[24px] p-8 flex flex-col justify-between shadow-[0_4px_24px_rgba(0,0,0,0.04)]">
-              <div>
-                <h3 className="text-[28px] font-semibold tracking-tight text-[#1d1d1f] mb-1">Android</h3>
-                <p className="text-[15px] text-[#5f636e] font-medium mb-8">Basic</p>
-                <div className="flex items-end gap-2 mb-8">
-                  <div className="text-3xl font-semibold text-[#1d1d1f] tracking-tight">{lang === 'vi' ? '1.8M' : '$75'}</div>
-                  <div className="text-[17px] font-medium text-[#5f636e] line-through mb-1">{lang === 'vi' ? '2.0M' : '$83'}</div>
-                </div>
-                <ul className="space-y-4 mb-8 text-[15px] text-[#1d1d1f]">
-                  <li className="flex items-start gap-3"><Check className="w-5 h-5 text-[#5f636e] shrink-0" />{lang === 'vi' ? 'Build file .aab' : 'Build .aab file'}</li>
-                  <li className="flex items-start gap-3"><Check className="w-5 h-5 text-[#5f636e] shrink-0" />{lang === 'vi' ? 'Kiểm tra cấu hình' : 'Check configuration'}</li>
-                  <li className="flex items-start gap-3"><Check className="w-5 h-5 text-[#5f636e] shrink-0" />{lang === 'vi' ? 'Upload Google Play' : 'Upload to Google Play'}</li>
-                </ul>
-              </div>
-              <button
-                onClick={() => selectPackage("android", 1800000, "Basic Android")}
-                className="w-full bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[#1d1d1f] py-3 rounded-full text-[15px] font-medium transition-colors"
-              >
-                {t.btn_select}
-              </button>
-            </div>
+      {/* Bảng tính phí: chọn dịch vụ bên trái, máy báo giá cộng tiền bên phải */}
+      <section id="calculator" className="calc" aria-labelledby="calc-title">
+        <header className="packs-head" id="calc-title">
+          <SectionTitle text={t.calc_title} ink />
+          <p>{t.calc_desc}</p>
+        </header>
 
-            {/* Card 2 */}
-            <div data-tilt="7" className="deal-card bg-white rounded-[24px] p-8 flex flex-col justify-between shadow-[0_4px_24px_rgba(0,0,0,0.04)]">
-              <div>
-                <h3 className="text-[28px] font-semibold tracking-tight text-[#1d1d1f] mb-1">iOS</h3>
-                <p className="text-[15px] text-[#5f636e] font-medium mb-8">Basic</p>
-                <div className="flex items-end gap-2 mb-8">
-                  <div className="text-3xl font-semibold text-[#1d1d1f] tracking-tight">{lang === 'vi' ? '2.5M' : '$104'}</div>
-                  <div className="text-[17px] font-medium text-[#5f636e] line-through mb-1">{lang === 'vi' ? '3.0M' : '$125'}</div>
-                </div>
-                <ul className="space-y-4 mb-8 text-[15px] text-[#1d1d1f]">
-                  <li className="flex items-start gap-3"><Check className="w-5 h-5 text-[#5f636e] shrink-0" />{lang === 'vi' ? 'Build file .ipa' : 'Build .ipa file'}</li>
-                  <li className="flex items-start gap-3"><Check className="w-5 h-5 text-[#5f636e] shrink-0" />{lang === 'vi' ? 'Cấu hình Profile' : 'Profile configuration'}</li>
-                  <li className="flex items-start gap-3"><Check className="w-5 h-5 text-[#5f636e] shrink-0" />{lang === 'vi' ? 'Upload App Store' : 'Upload to App Store'}</li>
-                </ul>
-              </div>
-              <button
-                onClick={() => selectPackage("ios", 2500000, "Basic iOS")}
-                className="w-full bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[#1d1d1f] py-3 rounded-full text-[15px] font-medium transition-colors"
-              >
-                {t.btn_select}
-              </button>
-            </div>
+        <div className="calc-grid">
+          <div data-calc="pick" className="calc-pick">
+            <ServiceTiles
+              active={activeTab}
+              onPick={setActiveTab}
+              tiles={[
+                { id: 'platform', block: 'android', label: lang === 'vi' ? 'Phát hành App' : 'App Publishing' },
+                { id: 'dev-account', block: 'account', label: lang === 'vi' ? 'Tài khoản Dev' : 'Dev Account' },
+                { id: 'web', block: 'web', label: 'Website' },
+                { id: 'app', block: 'app', label: 'Mobile App' },
+                { id: 'crm', block: 'crm', label: 'CRM Custom' },
+                { id: 'ai', block: 'ai', label: lang === 'vi' ? 'Giải pháp AI' : 'AI Solutions' },
+                { id: 'film', block: 'film', label: lang === 'vi' ? 'Phim AI' : 'AI Film' },
+                { id: 'ads', block: 'ads', label: 'App Growth & Ads' },
+              ]}
+            />
 
-            {/* Card 3 - Highlighted */}
-            <div data-tilt="7" className="deal-card deal-card--dark bg-[#1d1d1f] rounded-[24px] p-8 flex flex-col justify-between shadow-[0_4px_24px_rgba(0,0,0,0.08)] relative">
-              <div className="absolute top-7 right-6 md:top-6 md:right-8 text-[#f5f5f7] text-[12px] md:text-[13px] font-medium px-3 py-1 bg-white/12 rounded-full">
-                {t.price_popular}
-              </div>
-              <div>
-                <h3 className="text-2xl md:text-[28px] leading-tight font-semibold tracking-tight text-[#f5f5f7] mb-1">Combo</h3>
-                <p className="text-[15px] text-[#a5a9b3] font-medium mb-8">Dual Store</p>
-                <div className="flex items-end gap-2 mb-8">
-                  <div className="text-3xl font-semibold text-[#f5f5f7] tracking-tight">{lang === 'vi' ? '4.0M' : '$166'}</div>
-                  <div className="text-[17px] font-medium text-[#a5a9b3] line-through mb-1">{lang === 'vi' ? '5.5M' : '$229'}</div>
-                </div>
-                <ul className="space-y-4 mb-8 text-[15px] text-[#f5f5f7]">
-                  <li className="flex items-start gap-3"><Check className="w-5 h-5 text-[#a5a9b3] shrink-0" />{lang === 'vi' ? 'Quyền lợi Android + iOS' : 'Android + iOS benefits'}</li>
-                  <li className="flex items-start gap-3"><Check className="w-5 h-5 text-[#a5a9b3] shrink-0" />{lang === 'vi' ? 'Tối ưu Store Listing' : 'ASO Optimization'}</li>
-                  <li className="flex items-start gap-3"><Check className="w-5 h-5 text-[#a5a9b3] shrink-0" />{lang === 'vi' ? 'Hỗ trợ lỗi submit' : 'Submission error support'}</li>
-                </ul>
-              </div>
-              <button
-                onClick={() => selectPackage("combo", 4000000, "Combo Dual Store")}
-                className="w-full bg-[#f5f5f7] hover:bg-white text-[#1d1d1f] py-3 rounded-full text-[15px] font-medium transition-colors"
-              >
-                {t.btn_select}
-              </button>
-            </div>
-
-            {/* Card 4 */}
-            <div data-tilt="7" className="deal-card bg-white rounded-[24px] p-8 flex flex-col justify-between shadow-[0_4px_24px_rgba(0,0,0,0.04)]">
-              <div>
-                <h3 className="text-[28px] font-semibold tracking-tight text-[#1d1d1f] mb-1">Pro</h3>
-                <p className="text-[15px] text-[#5f636e] font-medium mb-8">Full Support</p>
-                <div className="flex items-end gap-2 mb-8">
-                  <div className="text-3xl font-semibold text-[#1d1d1f] tracking-tight">{lang === 'vi' ? '6.5M' : '$270'}</div>
-                  <div className="text-[17px] font-medium text-[#5f636e] line-through mb-1">{lang === 'vi' ? '8.5M' : '$354'}</div>
-                </div>
-                <ul className="space-y-4 mb-8 text-[15px] text-[#1d1d1f]">
-                  <li className="flex items-start gap-3"><Check className="w-5 h-5 text-[#5f636e] shrink-0" />{lang === 'vi' ? 'App có Login, Social' : 'App with Login, Social'}</li>
-                  <li className="flex items-start gap-3"><Check className="w-5 h-5 text-[#5f636e] shrink-0" />{lang === 'vi' ? 'Soát lỗi chuyên sâu' : 'Deep bug inspection'}</li>
-                  <li className="flex items-start gap-3"><Check className="w-5 h-5 text-[#5f636e] shrink-0" />{lang === 'vi' ? 'Bao xử lý reject 3 vòng' : 'Covers up to 3 rejections'}</li>
-                  <li className="flex items-start gap-3"><X className="w-5 h-5 text-[#5f636e] shrink-0" />{lang === 'vi' ? 'Không bao gồm bảo trì 1 tháng' : 'Does not include 1-month maintenance'}</li>
-                </ul>
-              </div>
-              <button
-                onClick={() => selectPackage("pro", 6500000, "Pro Full Support")}
-                className="w-full bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[#1d1d1f] py-3 rounded-full text-[15px] font-medium transition-colors"
-              >
-                {t.btn_select}
-              </button>
-            </div>
-          </div>
-
-          <div className="text-center mt-24 mb-16">
-            <SectionTitle text={lang === 'vi' ? 'Dịch vụ *phát triển*' : 'Development *services*'} ink />
-            <p className="section-lead">
-              {lang === 'vi' ? 'Bên cạnh xuất bản App, chúng tôi cung cấp dịch vụ Lập trình phần mềm toàn diện.' : 'Besides App Publishing, we provide full software development services.'}
-            </p>
-          </div>
-
-          <div data-deal className="deal-grid grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            <div data-tilt="7" className="deal-card bg-white rounded-[24px] p-8 flex flex-col justify-between shadow-[0_4px_24px_rgba(0,0,0,0.04)]">
-              <div>
-                <h3 className="text-[28px] font-semibold tracking-tight text-[#1d1d1f] mb-1">{lang === 'vi' ? 'Website' : 'Web App'}</h3>
-                <p className="text-[15px] text-[#5f636e] font-medium mb-8">{lang === 'vi' ? 'Thiết kế hiện đại' : 'Modern Design'}</p>
-                <div className="flex items-end gap-2 mb-8">
-                  <div className="text-3xl font-semibold text-[#1d1d1f] tracking-tight">{lang === 'vi' ? 'Từ 2.5M' : '$104 – $229'}</div>
-                </div>
-                <ul className="space-y-4 mb-8 text-[15px] text-[#1d1d1f]">
-                  <li className="flex items-start gap-3"><Check className="w-5 h-5 text-[#5f636e] shrink-0" />{lang === 'vi' ? 'Landing Page Bán Hàng' : 'Landing Page'}</li>
-                  <li className="flex items-start gap-3"><Check className="w-5 h-5 text-[#5f636e] shrink-0" />{lang === 'vi' ? 'Web Doanh Nghiệp (SEO)' : 'Corporate Web (SEO)'}</li>
-                  <li className="flex items-start gap-3"><Check className="w-5 h-5 text-[#5f636e] shrink-0" />{lang === 'vi' ? 'Web Thương Mại Điện Tử' : 'E-commerce Web'}</li>
-                </ul>
-              </div>
-              <button
-                onClick={() => scrollToSection("calculator")}
-                className="w-full bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[#1d1d1f] py-3 rounded-full text-[15px] font-medium transition-colors"
-              >
-                {t.btn_select}
-              </button>
-            </div>
-
-            <div data-tilt="7" className="deal-card bg-white rounded-[24px] p-8 flex flex-col justify-between shadow-[0_4px_24px_rgba(0,0,0,0.04)]">
-              <div>
-                <h3 className="text-[28px] font-semibold tracking-tight text-[#1d1d1f] mb-1">{lang === 'vi' ? 'Mobile App' : 'Mobile App'}</h3>
-                <p className="text-[15px] text-[#5f636e] font-medium mb-8">{lang === 'vi' ? 'iOS & Android' : 'iOS & Android'}</p>
-                <div className="flex items-end gap-2 mb-8">
-                  <div className="text-3xl font-semibold text-[#1d1d1f] tracking-tight">{lang === 'vi' ? 'Từ 20.0M' : '$833 – $1,458'}</div>
-                </div>
-                <ul className="space-y-4 mb-8 text-[15px] text-[#1d1d1f]">
-                  <li className="flex items-start gap-3"><Check className="w-5 h-5 text-[#5f636e] shrink-0" />{lang === 'vi' ? 'App Bán Hàng/Booking' : 'Shopping/Booking App'}</li>
-                  <li className="flex items-start gap-3"><Check className="w-5 h-5 text-[#5f636e] shrink-0" />{lang === 'vi' ? 'App Mạng Xã Hội/Ví' : 'Social/Wallet App'}</li>
-                  <li className="flex items-start gap-3"><Check className="w-5 h-5 text-[#5f636e] shrink-0" />{lang === 'vi' ? 'App Quản Trị Nội Bộ' : 'Enterprise Mgmt App'}</li>
-                </ul>
-              </div>
-              <button
-                onClick={() => scrollToSection("calculator")}
-                className="w-full bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[#1d1d1f] py-3 rounded-full text-[15px] font-medium transition-colors"
-              >
-                {t.btn_select}
-              </button>
-            </div>
-
-            <div data-tilt="7" className="deal-card deal-card--dark bg-[#1d1d1f] rounded-[24px] p-8 flex flex-col justify-between shadow-[0_4px_24px_rgba(0,0,0,0.08)] relative">
-              <div className="absolute top-7 right-6 md:top-6 md:right-8 text-[#f5f5f7] text-[12px] md:text-[13px] font-medium px-3 py-1 bg-white/12 rounded-full">
-                {lang === 'vi' ? 'Doanh nghiệp' : 'Enterprise'}
-              </div>
-              <div>
-                <h3 className="text-2xl md:text-[28px] leading-tight font-semibold tracking-tight text-[#f5f5f7] mb-1">CRM</h3>
-                <p className="text-[15px] text-[#a5a9b3] font-medium mb-8">{lang === 'vi' ? 'Hệ thống Quản trị' : 'Management System'}</p>
-                <div className="flex items-end gap-2 mb-8">
-                  <div className="text-3xl font-semibold text-[#f5f5f7] tracking-tight">{lang === 'vi' ? 'Từ 15.0M' : '$625 – $1,041'}</div>
-                </div>
-                <ul className="space-y-4 mb-8 text-[15px] text-[#f5f5f7]">
-                  <li className="flex items-start gap-3"><Check className="w-5 h-5 text-[#a5a9b3] shrink-0" />{lang === 'vi' ? 'CRM Quản Lý Bán Hàng' : 'Sales CRM'}</li>
-                  <li className="flex items-start gap-3"><Check className="w-5 h-5 text-[#a5a9b3] shrink-0" />{lang === 'vi' ? 'ERP Mini Đa Nền Tảng' : 'Multi-platform Mini ERP'}</li>
-                  <li className="flex items-start gap-3"><Check className="w-5 h-5 text-[#a5a9b3] shrink-0" />{lang === 'vi' ? 'Bảo mật & Phân quyền đa cấp' : 'Security & Multi-level roles'}</li>
-                </ul>
-              </div>
-              <button
-                onClick={() => scrollToSection("calculator")}
-                className="w-full bg-[#f5f5f7] hover:bg-white text-[#1d1d1f] py-3 rounded-full text-[15px] font-medium transition-colors"
-              >
-                {t.btn_select}
-              </button>
-            </div>
-
-            <div data-tilt="7" className="deal-card bg-white rounded-[24px] p-8 flex flex-col justify-between shadow-[0_4px_24px_rgba(0,0,0,0.04)]">
-              <div>
-                <h3 className="text-[28px] font-semibold tracking-tight text-[#1d1d1f] mb-1">{lang === 'vi' ? 'Giải pháp AI' : 'AI Solutions'}</h3>
-                <p className="text-[15px] text-[#5f636e] font-medium mb-8">{lang === 'vi' ? 'Cho doanh nghiệp & tổ chức' : 'For businesses & organizations'}</p>
-                <div className="flex items-end gap-2 mb-8">
-                  <div className="text-3xl font-semibold text-[#1d1d1f] tracking-tight">{lang === 'vi' ? 'Từ 20.0M' : '$833'}</div>
-                </div>
-                <ul className="space-y-4 mb-8 text-[15px] text-[#1d1d1f]">
-                  <li className="flex items-start gap-3"><Check className="w-5 h-5 text-[#5f636e] shrink-0" />{lang === 'vi' ? 'Khảo sát & tư vấn ứng dụng AI' : 'AI use-case assessment'}</li>
-                  <li className="flex items-start gap-3"><Check className="w-5 h-5 text-[#5f636e] shrink-0" />{lang === 'vi' ? 'Tự động hóa quy trình vận hành' : 'Operations automation'}</li>
-                  <li className="flex items-start gap-3"><Check className="w-5 h-5 text-[#5f636e] shrink-0" />{lang === 'vi' ? 'Tích hợp AI vào hệ thống hiện có' : 'AI integration with existing systems'}</li>
-                </ul>
-              </div>
-              <button
-                onClick={() => { setActiveTab('ai'); scrollToSection("calculator"); }}
-                className="w-full bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[#1d1d1f] py-3 rounded-full text-[15px] font-medium transition-colors"
-              >
-                {t.btn_select}
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Calculator Section */}
-      <section id="calculator" data-reveal className="mb-20 scroll-mt-12 relative z-10 border-t border-[#d2d2d7]/50 pt-20">
-        <div className="max-w-6xl mx-auto px-4 md:px-6">
-          <div className="text-center mb-16">
-            <SectionTitle text={t.calc_title} ink />
-            <p className="section-lead">{t.calc_desc}</p>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
-            
-            {/* Left side - Selection */}
-            <div data-calc="pick" className="lg:col-span-7">
-              {/* Tabs */}
-              <div ref={serviceTabsRef} className="service-tabs flex overflow-x-auto gap-2 pb-4 mb-4">
-                {[0, 1].map(copy => (
-                  <div key={copy} data-service-tab-set className="flex shrink-0 gap-2" aria-hidden={copy === 1}>
-                    {[
-                  { id: 'platform', label: lang === 'vi' ? 'Phát hành App' : 'App Publishing' },
-                  { id: 'dev-account', label: lang === 'vi' ? 'Tài khoản Dev' : 'Dev Account' },
-                  { id: 'web', label: lang === 'vi' ? 'Website' : 'Website' },
-                  { id: 'app', label: lang === 'vi' ? 'Mobile App' : 'Mobile App' },
-                  { id: 'crm', label: lang === 'vi' ? 'CRM Custom' : 'CRM Custom' },
-                  { id: 'ai', label: lang === 'vi' ? 'Giải pháp AI' : 'AI Solutions' },
-                  { id: 'film', label: lang === 'vi' ? 'Phim AI' : 'AI Film' },
-                  { id: 'ads', label: 'App Growth & Ads' }
-                ].map(tab => (
-                  <button
-                    key={`${copy}-${tab.id}`}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`shrink-0 px-5 py-2.5 rounded-full text-[15px] font-medium transition-all ${
-                      activeTab === tab.id 
-                        ? 'bg-[#1d1d1f] text-white shadow-md' 
-                        : 'bg-white text-[#86868b] hover:bg-[#f5f5f7] border border-[#d2d2d7]/50'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-                  </div>
+            {activeTab === 'platform' && (
+              <div className="calc-card">
+                <h3>{lang === 'vi' ? '1. Nền tảng' : '1. Platform'}</h3>
+                {[
+                  { id: "android", name: "Basic Android", price: 1800000, was: 2000000, desc: lang === 'vi' ? "Phát hành lên Google Play" : "Publish to Google Play" },
+                  { id: "ios", name: "Basic iOS", price: 2500000, was: 3000000, desc: lang === 'vi' ? "Phát hành lên App Store" : "Publish to App Store" },
+                  { id: "combo", name: "Combo Dual Store", price: 4000000, was: 5500000, desc: lang === 'vi' ? "Cả Google Play và App Store" : "Both Google Play and App Store" },
+                  { id: "full", name: "Full Support", price: 6500000, was: 8500000, desc: lang === 'vi' ? "Hỗ trợ toàn diện, bảo hành reject (không gồm bảo trì 1 tháng)" : "Full support, rejection warranty (1-month maintenance not included)" },
+                ].map((pkg) => (
+                  <OptionRow
+                    key={pkg.id}
+                    type="radio"
+                    name={pkg.name}
+                    note={pkg.desc}
+                    was={formatMoney(Math.round(pkg.was * multiplier))}
+                    price={formatMoney(Math.round(pkg.price * multiplier))}
+                    on={baseType === pkg.id}
+                    onToggle={() => selectCalcBase(pkg.id, pkg.price, pkg.name)}
+                  />
                 ))}
               </div>
+            )}
 
-              {activeTab === 'platform' && (
-              <div className="bg-white rounded-[24px] p-8 shadow-[0_4px_24px_rgba(0,0,0,0.04)] mb-8 animate-in fade-in slide-in-from-bottom-2 duration-300">
-
-                <h3 className="text-[19px] font-semibold text-[#1d1d1f] mb-6 tracking-tight">{lang === 'vi' ? '1. Nền tảng' : '1. Platform'}</h3>
-                <div className="space-y-4">
-                  {[
-                    { id: "android", name: "Basic Android", price: 1800000, fakePrice: lang === 'vi' ? "2.000.000 ₫" : "$83", desc: lang === 'vi' ? "Phát hành lên Google Play" : "Publish to Google Play" },
-                    { id: "ios", name: "Basic iOS", price: 2500000, fakePrice: lang === 'vi' ? "3.000.000 ₫" : "$125", desc: lang === 'vi' ? "Phát hành lên App Store" : "Publish to App Store" },
-                    { id: "combo", name: "Combo Dual Store", price: 4000000, fakePrice: lang === 'vi' ? "5.500.000 ₫" : "$229", desc: lang === 'vi' ? "Cả Google Play và App Store" : "Both Google Play and App Store" },
-                    { id: "full", name: "Full Support", price: 6500000, fakePrice: lang === 'vi' ? "8.500.000 ₫" : "$354", desc: lang === 'vi' ? "Hỗ trợ toàn diện, bảo hành reject (không gồm bảo trì 1 tháng)" : "Full support, rejection warranty (1-month maintenance not included)" },
-                  ].map((pkg) => (
-                    <label
-                      key={pkg.id}
-                      className={`flex items-center p-5 rounded-[16px] cursor-pointer transition-all border ${
-                        baseType === pkg.id ? "border-[#0071e3] ring-1 ring-[#0071e3] bg-[#0071e3]/5" : "border-[#d2d2d7] hover:border-[#86868b]"
-                      }`}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        selectCalcBase(pkg.id, pkg.price, pkg.name);
-                      }}
-                    >
-                      <input
-                        type="radio"
-                        name="calc-package"
-                        checked={baseType === pkg.id}
-                        readOnly
-                        className="h-5 w-5 accent-[#0071e3] border-[#d2d2d7]"
-                      />
-                      <div className="ml-4 flex-1 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 sm:gap-4">
-                        <div>
-                          <div className="text-[17px] font-semibold text-[#1d1d1f] tracking-tight">{pkg.name}</div>
-                          <div className="text-[13px] text-[#86868b] mt-1">{pkg.desc}</div>
-                        </div>
-                        <div className="flex items-center gap-2 justify-end">
-                          <div className="text-[13px] font-medium text-[#86868b] line-through whitespace-nowrap">{formatMoney(Math.round(parseInt(pkg.fakePrice.replace(/[^0-9]/g, '')) * multiplier))}</div>
-                          <div className="text-[17px] font-semibold text-[#1d1d1f] whitespace-nowrap">{formatMoney(Math.round(pkg.price * multiplier))}</div>
-                        </div>
-                      </div>
-                    </label>
-                  ))}
-                </div>
-              </div>
-              )}
-
-              {activeTab === 'dev-account' && (
-                <div className="bg-white rounded-[24px] p-8 shadow-[0_4px_24px_rgba(0,0,0,0.04)] mb-8 animate-in fade-in slide-in-from-bottom-2 duration-300">
-                  <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 mb-8">
-                    <div>
-                      <h3 className="text-[19px] font-semibold text-[#1d1d1f] tracking-tight">{lang === 'vi' ? 'Đăng ký tài khoản Dev' : 'Developer Account Registration'}</h3>
-                      <p className="text-[13px] text-[#86868b] mt-1">{lang === 'vi' ? 'Chọn thông tin hồ sơ để nhận báo giá chính xác.' : 'Select your profile details for an accurate quote.'}</p>
-                    </div>
-                    <span className={`shrink-0 px-4 py-2 rounded-full text-[13px] font-semibold ${devAccountIncluded ? 'bg-[#0071e3] text-white' : 'bg-[#f5f5f7] text-[#86868b]'}`}>
-                      {devAccountIncluded ? (lang === 'vi' ? 'Đã thêm vào báo giá' : 'Added to quote') : (lang === 'vi' ? 'Chọn cấu hình để báo giá' : 'Select a configuration to quote')}
-                    </span>
-                  </div>
-
-                  <div className="space-y-7">
-                    <div>
-                      <p className="text-[14px] font-semibold text-[#1d1d1f] mb-3">{lang === 'vi' ? 'Nền tảng đăng ký' : 'Registration platform'}</p>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        {[
-                          { value: 'android', label: 'Android', desc: 'Google Play Console' },
-                          { value: 'ios', label: 'iOS', desc: 'Apple Developer' },
-                          { value: 'both', label: 'Android + iOS', desc: lang === 'vi' ? 'Cả hai nền tảng' : 'Both platforms' },
-                        ].map(option => (
-                          <button key={option.value} type="button" onClick={() => { setDevAccount(prev => ({ ...prev, platform: option.value })); setDevAccountIncluded(true); }} className={`text-left p-4 rounded-[14px] border transition-all ${devAccount.platform === option.value ? 'border-[#0071e3] ring-1 ring-[#0071e3] bg-[#0071e3]/5' : 'border-[#d2d2d7] hover:border-[#86868b]'}`}>
-                            <span className="block text-[15px] font-semibold text-[#1d1d1f]">{option.label}</span>
-                            <span className="block text-[12px] text-[#86868b] mt-1">{option.desc}</span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div>
-                      <p className="text-[14px] font-semibold text-[#1d1d1f] mb-3">{lang === 'vi' ? 'Loại tài khoản' : 'Account type'}</p>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        {[
-                          { value: 'individual', label: lang === 'vi' ? 'Cá nhân / Không doanh nghiệp' : 'Individual / Non-organization' },
-                          { value: 'organization', label: lang === 'vi' ? 'Doanh nghiệp / Tổ chức' : 'Organization / Business' },
-                        ].map(option => (
-                          <button key={option.value} type="button" onClick={() => { setDevAccount(prev => ({ ...prev, accountType: option.value })); setDevAccountIncluded(true); }} className={`text-left px-4 py-3 rounded-[14px] border text-[14px] font-medium transition-all ${devAccount.accountType === option.value ? 'border-[#0071e3] ring-1 ring-[#0071e3] bg-[#0071e3]/5 text-[#0071e3]' : 'border-[#d2d2d7] text-[#1d1d1f] hover:border-[#86868b]'}`}>{option.label}</button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {devAccount.accountType === 'organization' && [
-                      { key: 'hasDuns', title: lang === 'vi' ? 'Mã D-U-N-S' : 'D-U-N-S number' },
-                      { key: 'hasBusinessWebsite', title: lang === 'vi' ? 'Website doanh nghiệp phục vụ đăng ký Dev' : 'Business website for Dev registration' },
-                      { key: 'hasBusinessEmail', title: lang === 'vi' ? 'Email doanh nghiệp' : 'Business email' },
-                    ].map(field => (
-                      <div key={field.key} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                        <p className="text-[14px] font-semibold text-[#1d1d1f]">{field.title}</p>
-                        <div className="grid grid-cols-2 gap-2 sm:w-56">
-                          {[
-                            { value: 'yes', label: lang === 'vi' ? 'Có' : 'Yes' },
-                            { value: 'no', label: lang === 'vi' ? 'Chưa có' : 'No' },
-                          ].map(option => (
-                            <button key={option.value} type="button" onClick={() => { setDevAccount(prev => ({ ...prev, [field.key]: option.value })); setDevAccountIncluded(true); }} className={`px-3 py-2 rounded-full border text-[13px] font-medium transition-all ${devAccount[field.key as keyof typeof devAccount] === option.value ? 'border-[#0071e3] bg-[#0071e3] text-white' : 'border-[#d2d2d7] text-[#86868b] hover:border-[#86868b]'}`}>{option.label}</button>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-
-                    <div className="rounded-[16px] bg-[#f5f5f7] p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                      <div>
-                        <p className="text-[14px] font-semibold text-[#1d1d1f]">{lang === 'vi' ? 'Chi phí đăng ký dự kiến' : 'Estimated registration cost'}</p>
-                        {devAccount.accountType === 'organization' && devAccountSupportTotal > 0 && (
-                          <p className="text-[12px] text-[#86868b] mt-1">{lang === 'vi' ? `Đã gồm ${formatMoney(devAccountSupportTotal)} phí hỗ trợ hồ sơ còn thiếu.` : `Includes ${formatMoney(devAccountSupportTotal)} for missing business profile support.`}</p>
-                        )}
-                      </div>
-                      <span className="text-[22px] font-semibold text-[#0071e3] whitespace-nowrap">{formatMoney(Math.round(devAccountTotal * multiplier))}</span>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {activeTab === 'web' && (
-              <div className="bg-white rounded-[24px] p-8 shadow-[0_4px_24px_rgba(0,0,0,0.04)] mb-8 animate-in fade-in slide-in-from-bottom-2 duration-300">
-                <h3 className="text-[19px] font-semibold text-[#1d1d1f] mb-6 tracking-tight">{lang === 'vi' ? 'Lập trình Website' : 'Website Development'}</h3>
-                <div className="space-y-4">
-                  {Object.entries(devServices).filter(([_, s]) => s.category === 'web').map(([key, service]) => (
-                    <label
-                      key={key}
-                      className={`flex items-center p-5 rounded-[16px] cursor-pointer transition-all border ${
-                        service.selected ? "border-[#0071e3] ring-1 ring-[#0071e3] bg-[#0071e3]/5" : "border-[#d2d2d7] hover:border-[#86868b]"
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={service.selected}
-                        onChange={() => toggleDevService(key as keyof typeof devServices)}
-                        className="h-5 w-5 accent-[#0071e3] rounded-[4px] border-[#d2d2d7]"
-                      />
-                      <div className="ml-4 flex-1 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 sm:gap-4">
-                        <div>
-                          <div className="text-[17px] font-semibold text-[#1d1d1f] tracking-tight">{lang === 'vi' ? service.name : service.enName}</div>
-                          <div className="text-[13px] text-[#86868b] mt-1">{lang === 'vi' ? service.desc : service.enDesc}</div>
-                        </div>
-                        <div className="flex items-center gap-2 justify-end">
-                          {service.fakePrice && <div className="text-[13px] font-medium text-[#86868b] line-through whitespace-nowrap">{lang === 'vi' ? formatMoney(Math.round(parseInt(service.fakePrice.replace(/[^0-9]/g, '')) * multiplier)) : `$${Math.round(parseInt(service.fakePrice.replace(/[^0-9]/g, '')) * multiplier / 24000)}`}</div>}
-                          <div className="text-[17px] font-semibold text-[#1d1d1f] whitespace-nowrap">{new Intl.NumberFormat(lang === 'en' ? 'en-US' : 'vi-VN', {style: 'currency', currency: lang === 'en' ? 'USD' : 'VND', maximumFractionDigits: 0}).format(lang === 'en' ? Math.round(service.price * multiplier) / 24000 : Math.round(service.price * multiplier))}</div>
-                        </div>
-                      </div>
-                    </label>
-                  ))}
-                </div>
-              </div>
-              )}
-
-              {activeTab === 'app' && (
-              <div className="bg-white rounded-[24px] p-8 shadow-[0_4px_24px_rgba(0,0,0,0.04)] mb-8 animate-in fade-in slide-in-from-bottom-2 duration-300">
-                <h3 className="text-[19px] font-semibold text-[#1d1d1f] mb-6 tracking-tight">{lang === 'vi' ? 'Lập trình Mobile App' : 'Mobile App Development'}</h3>
-                <div className="space-y-4">
-                  {Object.entries(devServices).filter(([_, s]) => s.category === 'app').map(([key, service]) => (
-                    <label
-                      key={key}
-                      className={`flex items-center p-5 rounded-[16px] cursor-pointer transition-all border ${
-                        service.selected ? "border-[#0071e3] ring-1 ring-[#0071e3] bg-[#0071e3]/5" : "border-[#d2d2d7] hover:border-[#86868b]"
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={service.selected}
-                        onChange={() => toggleDevService(key as keyof typeof devServices)}
-                        className="h-5 w-5 accent-[#0071e3] rounded-[4px] border-[#d2d2d7]"
-                      />
-                      <div className="ml-4 flex-1 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 sm:gap-4">
-                        <div>
-                          <div className="text-[17px] font-semibold text-[#1d1d1f] tracking-tight">{lang === 'vi' ? service.name : service.enName}</div>
-                          <div className="text-[13px] text-[#86868b] mt-1">{lang === 'vi' ? service.desc : service.enDesc}</div>
-                        </div>
-                        <div className="flex items-center gap-2 justify-end">
-                          <div className="text-[13px] font-medium text-[#86868b] line-through whitespace-nowrap">{lang === 'vi' ? formatMoney(Math.round(parseInt(service.fakePrice.replace(/[^0-9]/g, '')) * multiplier)) : `$${Math.round(parseInt(service.fakePrice.replace(/[^0-9]/g, '')) * multiplier / 24000)}`}</div>
-                          <div className="text-[17px] font-semibold text-[#1d1d1f] whitespace-nowrap">{new Intl.NumberFormat(lang === 'en' ? 'en-US' : 'vi-VN', {style: 'currency', currency: lang === 'en' ? 'USD' : 'VND', maximumFractionDigits: 0}).format(lang === 'en' ? Math.round(service.price * multiplier) / 24000 : Math.round(service.price * multiplier))}</div>
-                        </div>
-                      </div>
-                    </label>
-                  ))}
-                </div>
-              </div>
-              )}
-
-              {(activeTab === 'crm' || activeTab === 'ai' || activeTab === 'ads' || activeTab === 'film') && (
-              <div className="bg-white rounded-[24px] p-8 shadow-[0_4px_24px_rgba(0,0,0,0.04)] mb-8 animate-in fade-in slide-in-from-bottom-2 duration-300">
-                <h3 className="text-[19px] font-semibold text-[#1d1d1f] mb-2 tracking-tight">{activeTab === 'ai' ? (lang === 'vi' ? 'Tư vấn & Triển khai AI' : 'AI Consulting & Implementation') : activeTab === 'film' ? (lang === 'vi' ? 'Sản xuất Phim AI' : 'AI Film Production') : activeTab === 'ads' ? 'App Growth & Ads' : (lang === 'vi' ? 'Hệ thống CRM Custom' : 'Custom CRM System')}</h3>
-                {activeTab === 'film' && <p className="text-[13px] text-[#86868b] mb-6">{lang === 'vi' ? 'Mỗi gói đã gồm 2 vòng chỉnh sửa và bàn giao MP4 1080p. Có thể chọn nhiều gói cùng lúc.' : 'Each package includes 2 revision rounds and 1080p MP4 delivery. You can combine several packages.'}</p>}
-                {activeTab === 'ads' && <p className="text-[13px] text-[#86868b] mb-6">{lang === 'vi' ? 'Phí dịch vụ quản lý quảng cáo; chưa bao gồm ngân sách quảng cáo thanh toán trực tiếp cho Meta/TikTok.' : 'Advertising management service fee; Meta/TikTok ad spend is paid separately.'}</p>}
-                <div className="space-y-4">
-                  {Object.entries(devServices).filter(([_, s]) => s.category === activeTab).map(([key, service]) => (
-                    <label
-                      key={key}
-                      className={`flex items-center p-5 rounded-[16px] cursor-pointer transition-all border ${
-                        service.selected ? "border-[#0071e3] ring-1 ring-[#0071e3] bg-[#0071e3]/5" : "border-[#d2d2d7] hover:border-[#86868b]"
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={service.selected}
-                        onChange={() => toggleDevService(key as keyof typeof devServices)}
-                        className="h-5 w-5 accent-[#0071e3] rounded-[4px] border-[#d2d2d7]"
-                      />
-                      <div className="ml-4 flex-1 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 sm:gap-4">
-                        <div>
-                          <div className="text-[17px] font-semibold text-[#1d1d1f] tracking-tight">{lang === 'vi' ? service.name : service.enName}</div>
-                          <div className="text-[13px] text-[#86868b] mt-1">{lang === 'vi' ? service.desc : service.enDesc}</div>
-                        </div>
-                        <div className="flex items-center gap-2 justify-end">
-                          {service.fakePrice && <div className="text-[13px] font-medium text-[#86868b] line-through whitespace-nowrap">{lang === 'vi' ? formatMoney(Math.round(parseInt(service.fakePrice.replace(/[^0-9]/g, '')) * multiplier)) : `$${Math.round(parseInt(service.fakePrice.replace(/[^0-9]/g, '')) * multiplier / 24000)}`}</div>}
-                          <div className="text-[17px] font-semibold text-[#1d1d1f] whitespace-nowrap">{new Intl.NumberFormat(lang === 'en' ? 'en-US' : 'vi-VN', {style: 'currency', currency: lang === 'en' ? 'USD' : 'VND', maximumFractionDigits: 0}).format(lang === 'en' ? Math.round(service.price * multiplier) / 24000 : Math.round(service.price * multiplier))}</div>
-                        </div>
-                      </div>
-                    </label>
-                  ))}
-                </div>
-              </div>
-              )}
-
-              <div className="bg-white rounded-[24px] p-8 shadow-[0_4px_24px_rgba(0,0,0,0.04)] mb-8">
-                <h3 className="text-[19px] font-semibold text-[#1d1d1f] mb-6 tracking-tight">{lang === 'vi' ? 'Tiện ích bổ sung (Dịch vụ đi kèm)' : 'Add-ons (Accompanied Services)'}</h3>
-                <div className="space-y-4">
-                  {Object.entries(addons)
-                    .filter(([_, addon]) => addon.categories?.includes(activeTab))
-                    .map(([key, addon]) => {
-                    if ((key === "androidTester600" || key === "androidTester800") && baseType === "ios") return null;
-                    return (
-                      <label
-                        key={key}
-                        className={`flex items-center p-5 rounded-[16px] cursor-pointer transition-all border ${
-                          addon.selected ? "border-[#0071e3] ring-1 ring-[#0071e3] bg-[#0071e3]/5" : "border-[#d2d2d7] hover:border-[#86868b]"
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={addon.selected}
-                          onChange={() => toggleAddon(key as keyof typeof addons)}
-                          className="h-5 w-5 accent-[#0071e3] rounded-[4px] border-[#d2d2d7]"
-                        />
-                        <div className="ml-4 flex-1 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 sm:gap-4">
-                          <div>
-                            <div className="text-[17px] font-medium text-[#1d1d1f] tracking-tight">{lang === 'vi' ? addon.name : (addon as any).enName || addon.name}</div>
-                            {(addon as any).desc && (
-                              <div className="text-[13px] text-[#86868b] mt-1">{lang === 'vi' ? (addon as any).desc : (addon as any).enDesc}</div>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-2 justify-end">
-                            <div className="text-[12px] text-[#86868b] line-through whitespace-nowrap">{lang === 'vi' ? formatMoney(Math.round(parseInt(addon.fakePrice.replace(/[^0-9]/g, '')) * multiplier)) : `$${Math.round(parseInt(addon.fakePrice.replace(/[^0-9]/g, '')) * multiplier / 24000)}`}</div>
-                            <div className="font-medium text-[#1d1d1f] whitespace-nowrap">{formatMoney(Math.round(addon.price * multiplier))}</div>
-                          </div>
-                        </div>
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Message Template Display moved here instead of separate section */}
-              <div className="bg-white rounded-[24px] p-8 shadow-[0_4px_24px_rgba(0,0,0,0.04)]">
-                <div className="flex justify-between items-center mb-4">
-                  <h3 className="text-[17px] font-semibold text-[#1d1d1f] tracking-tight">{lang === 'vi' ? 'Bản xem trước báo giá' : 'Quote Preview'}</h3>
-                </div>
-                <textarea
-                  readOnly
-                  value={quoteTemplate}
-                  className="w-full h-80 bg-[#f5f5f7] border-none rounded-[12px] p-5 text-[14px] font-mono text-[#1d1d1f]/80 focus:outline-none resize-none"
-                />
-              </div>
-            </div>
-
-            {/* Right side - Summary */}
-            <div data-calc="sum" className="lg:col-span-5 relative">
-
-              {/* Multiplier Block */}
-              <div className="bg-white rounded-[24px] p-6 shadow-[0_4px_24px_rgba(0,0,0,0.04)] mb-6 border border-[#d2d2d7]/40">
-                <div className="flex items-center justify-between mb-4">
+            {activeTab === 'dev-account' && (
+              <div className="calc-card">
+                <div className="calc-top">
                   <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-widest text-[#0071e3] mb-1">{lang === 'vi' ? 'Phân Khúc Định Giá' : 'Pricing Segment'}</p>
-                    <p className="text-[17px] font-semibold text-[#1d1d1f] tracking-tight">{lang === 'vi' ? 'Hệ số nhân giá' : 'Price Multiplier'}</p>
+                    <h3>{lang === 'vi' ? 'Đăng ký tài khoản Dev' : 'Developer Account Registration'}</h3>
+                    <p>{lang === 'vi' ? 'Chọn thông tin hồ sơ để nhận báo giá chính xác.' : 'Select your profile details for an accurate quote.'}</p>
                   </div>
-                  <span className="text-[13px] font-semibold px-3 py-1.5 rounded-full bg-[#0071e3] text-white whitespace-nowrap">
-                    {multiplierMode === 'custom' ? `${lang === 'vi' ? 'Tự chọn' : 'Custom'} ×${multiplier.toFixed(1)}` : `×${multiplier.toFixed(1)}`}
+                  <span className="calc-state" data-on={devAccountIncluded || undefined}>
+                    {devAccountIncluded ? (lang === 'vi' ? 'Đã thêm vào báo giá' : 'Added to quote') : (lang === 'vi' ? 'Chọn cấu hình để báo giá' : 'Select a configuration to quote')}
                   </span>
                 </div>
 
-                {/* Presets */}
-                <div className="grid grid-cols-3 gap-2 mb-5">
+                <div className="calc-field">
+                  <p>{lang === 'vi' ? 'Nền tảng đăng ký' : 'Registration platform'}</p>
+                  <div className="keys" data-count="3">
+                    {[
+                      { value: 'android', label: 'Android', desc: 'Google Play Console' },
+                      { value: 'ios', label: 'iOS', desc: 'Apple Developer' },
+                      { value: 'both', label: 'Android + iOS', desc: lang === 'vi' ? 'Cả hai nền tảng' : 'Both platforms' },
+                    ].map(option => (
+                      <button key={option.value} type="button" aria-pressed={devAccount.platform === option.value} onClick={() => { setDevAccount(prev => ({ ...prev, platform: option.value })); setDevAccountIncluded(true); }}>
+                        {option.label}
+                        <small>{option.desc}</small>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="calc-field">
+                  <p>{lang === 'vi' ? 'Loại tài khoản' : 'Account type'}</p>
+                  <div className="keys" data-count="2">
+                    {[
+                      { value: 'individual', label: lang === 'vi' ? 'Cá nhân / Không doanh nghiệp' : 'Individual / Non-organization' },
+                      { value: 'organization', label: lang === 'vi' ? 'Doanh nghiệp / Tổ chức' : 'Organization / Business' },
+                    ].map(option => (
+                      <button key={option.value} type="button" aria-pressed={devAccount.accountType === option.value} onClick={() => { setDevAccount(prev => ({ ...prev, accountType: option.value })); setDevAccountIncluded(true); }}>{option.label}</button>
+                    ))}
+                  </div>
+                </div>
+
+                {devAccount.accountType === 'organization' && [
+                  { key: 'hasDuns', title: lang === 'vi' ? 'Mã D-U-N-S' : 'D-U-N-S number' },
+                  { key: 'hasBusinessWebsite', title: lang === 'vi' ? 'Website doanh nghiệp phục vụ đăng ký Dev' : 'Business website for Dev registration' },
+                  { key: 'hasBusinessEmail', title: lang === 'vi' ? 'Email doanh nghiệp' : 'Business email' },
+                ].map(field => (
+                  <div key={field.key} className="calc-field" data-inline="">
+                    <p>{field.title}</p>
+                    <div className="keys" data-count="2">
+                      {[
+                        { value: 'yes', label: lang === 'vi' ? 'Có' : 'Yes' },
+                        { value: 'no', label: lang === 'vi' ? 'Chưa có' : 'No' },
+                      ].map(option => (
+                        <button key={option.value} type="button" aria-pressed={devAccount[field.key as keyof typeof devAccount] === option.value} onClick={() => { setDevAccount(prev => ({ ...prev, [field.key]: option.value })); setDevAccountIncluded(true); }}>{option.label}</button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+
+                <div className="calc-sub">
+                  <div>
+                    <p>{lang === 'vi' ? 'Chi phí đăng ký dự kiến' : 'Estimated registration cost'}</p>
+                    {devAccount.accountType === 'organization' && devAccountSupportTotal > 0 && (
+                      <small>{lang === 'vi' ? `Đã gồm ${formatMoney(devAccountSupportTotal)} phí hỗ trợ hồ sơ còn thiếu.` : `Includes ${formatMoney(devAccountSupportTotal)} for missing business profile support.`}</small>
+                    )}
+                  </div>
+                  <b>{formatMoney(Math.round(devAccountTotal * multiplier))}</b>
+                </div>
+              </div>
+            )}
+
+            {['web', 'app', 'crm', 'ai', 'film', 'ads'].includes(activeTab) && (
+              <div className="calc-card">
+                <h3>
+                  {activeTab === 'web' ? (lang === 'vi' ? 'Lập trình Website' : 'Website Development')
+                    : activeTab === 'app' ? (lang === 'vi' ? 'Lập trình Mobile App' : 'Mobile App Development')
+                    : activeTab === 'ai' ? (lang === 'vi' ? 'Tư vấn & Triển khai AI' : 'AI Consulting & Implementation')
+                    : activeTab === 'film' ? (lang === 'vi' ? 'Sản xuất Phim AI' : 'AI Film Production')
+                    : activeTab === 'ads' ? 'App Growth & Ads'
+                    : (lang === 'vi' ? 'Hệ thống CRM Custom' : 'Custom CRM System')}
+                </h3>
+                {activeTab === 'film' && <p>{lang === 'vi' ? 'Mỗi gói đã gồm 2 vòng chỉnh sửa và bàn giao MP4 1080p. Có thể chọn nhiều gói cùng lúc.' : 'Each package includes 2 revision rounds and 1080p MP4 delivery. You can combine several packages.'}</p>}
+                {activeTab === 'ads' && <p>{lang === 'vi' ? 'Phí dịch vụ quản lý quảng cáo; chưa bao gồm ngân sách quảng cáo thanh toán trực tiếp cho Meta/TikTok.' : 'Advertising management service fee; Meta/TikTok ad spend is paid separately.'}</p>}
+                {Object.entries(devServices).filter(([, s]) => s.category === activeTab).map(([key, service]) => (
+                  <OptionRow
+                    key={key}
+                    name={lang === 'vi' ? service.name : service.enName}
+                    note={lang === 'vi' ? service.desc : service.enDesc}
+                    was={service.fakePrice ? wasPrice(service.fakePrice) : undefined}
+                    price={formatMoney(Math.round(service.price * multiplier))}
+                    on={service.selected}
+                    onToggle={() => toggleDevService(key as keyof typeof devServices)}
+                  />
+                ))}
+              </div>
+            )}
+
+            {tabAddons.length > 0 && (
+              <div className="calc-card">
+                <h3>{lang === 'vi' ? 'Tiện ích bổ sung (Dịch vụ đi kèm)' : 'Add-ons (Accompanied Services)'}</h3>
+                {tabAddons.map(([key, addon]) => (
+                  <OptionRow
+                    key={key}
+                    name={lang === 'vi' ? addon.name : addon.enName}
+                    note={'desc' in addon ? (lang === 'vi' ? addon.desc : addon.enDesc) : undefined}
+                    was={wasPrice(addon.fakePrice)}
+                    price={formatMoney(Math.round(addon.price * multiplier))}
+                    on={addon.selected}
+                    onToggle={() => toggleAddon(key)}
+                  />
+                ))}
+              </div>
+            )}
+
+            <div className="calc-card calc-factor">
+              <div className="calc-top">
+                <div>
+                  <h3>{lang === 'vi' ? 'Hệ số nhân giá' : 'Price Multiplier'}</h3>
+                  <p>{lang === 'vi' ? 'Phân khúc định giá' : 'Pricing segment'}</p>
+                </div>
+                <span className="calc-state" data-on="">
+                  {multiplierMode === 'custom' ? `${lang === 'vi' ? 'Tự chọn' : 'Custom'} ×${multiplier.toFixed(1)}` : `×${multiplier.toFixed(1)}`}
+                </span>
+              </div>
+              <Dial value={multiplier} min={1} max={5} />
+              <div className="calc-factor-set">
+                <div className="keys" data-count="3">
                   {([
                     { key: 'student', label: 'Student', value: 1.0 },
                     { key: 'freelancer', label: 'Freelancer', value: 1.8 },
                     { key: 'agency', label: 'Agency', value: 3.0 },
                   ] as const).map(preset => (
-                    <button
-                      key={preset.key}
-                      onClick={() => { setMultiplierMode(preset.key); setMultiplier(preset.value); }}
-                      className={`py-2 rounded-[10px] text-[13px] font-medium transition-all border ${
-                        multiplierMode === preset.key
-                          ? 'bg-[#1d1d1f] text-white border-[#1d1d1f]'
-                          : 'bg-[#f5f5f7] text-[#86868b] border-transparent hover:border-[#86868b]'
-                      }`}
-                    >
-                      {preset.label}<br/><span className="text-[11px] opacity-70">×{preset.value.toFixed(1)}</span>
+                    <button key={preset.key} type="button" aria-pressed={multiplierMode === preset.key} onClick={() => { setMultiplierMode(preset.key); setMultiplier(preset.value); }}>
+                      {preset.label}
+                      <small>×{preset.value.toFixed(1)}</small>
                     </button>
                   ))}
                 </div>
-
-                {/* Custom Slider */}
-                <div>
-                  <div className="flex justify-between items-center mb-2">
-                    <span className="text-[13px] text-[#86868b]">{lang === 'vi' ? 'Tùy chỉnh hệ số nhân:' : 'Custom multiplier:'}</span>
-                    <span className="text-[17px] font-semibold text-[#0071e3]">×{multiplier.toFixed(1)}</span>
-                  </div>
+                <label className="calc-slide">
+                  <span>{lang === 'vi' ? 'Tùy chỉnh hệ số nhân:' : 'Custom multiplier:'} <b>×{multiplier.toFixed(1)}</b></span>
                   <input
                     type="range"
                     min="1.0"
@@ -1145,110 +762,100 @@ export default function Home() {
                     step="0.1"
                     value={multiplier}
                     onChange={e => { setMultiplier(parseFloat(e.target.value)); setMultiplierMode('custom'); }}
-                    className="w-full h-1.5 rounded-full appearance-none cursor-pointer accent-[#0071e3] bg-[#e5e5ea]"
+                    style={{ "--at": `${((multiplier - 1) / 4) * 100}%` } as CSSProperties}
                   />
-                  <div className="flex justify-between mt-1.5">
-                    <span className="text-[11px] font-medium text-[#86868b] uppercase tracking-wider">{lang === 'vi' ? 'Sàn (×1.0)' : 'Floor (×1.0)'}</span>
-                    <span className="text-[11px] font-medium text-[#86868b] uppercase tracking-wider">×3.0</span>
-                    <span className="text-[11px] font-medium text-[#86868b] uppercase tracking-wider">{lang === 'vi' ? 'Cao cấp (×5.0)' : 'Premium (×5.0)'}</span>
+                  <small>
+                    <span>{lang === 'vi' ? 'Sàn (×1.0)' : 'Floor (×1.0)'}</span>
+                    <span>×3.0</span>
+                    <span>{lang === 'vi' ? 'Cao cấp (×5.0)' : 'Premium (×5.0)'}</span>
+                  </small>
+                </label>
+              </div>
+            </div>
+
+            <div className="calc-card">
+              <h3>{lang === 'vi' ? 'Bản xem trước báo giá' : 'Quote Preview'}</h3>
+              <textarea readOnly value={quoteTemplate} aria-label={lang === 'vi' ? 'Bản xem trước báo giá' : 'Quote Preview'} />
+            </div>
+
+            {/* Điện thoại: tổng tiền luôn nằm dưới ngón tay trong lúc chọn */}
+            <a className="calc-bar" href="#quote">
+              <div>
+                <small>{lang === 'vi' ? 'Tổng cộng' : 'Total'}</small>
+                <strong><RollingNumber text={formatMoney(total)} /></strong>
+              </div>
+              <em>{lang === 'vi' ? 'Xem báo giá' : 'View quote'}</em>
+            </a>
+          </div>
+
+          <div data-calc="sum" className="calc-sum" id="quote">
+            <div className="calc-stick">
+              <Machine kinds={machineKinds} amount={total} format={formatMoney} />
+              <div className="paper-slot">
+                <div className="paper">
+                  <h3>{t.sum_title}</h3>
+                  <ul>
+                    {(devAccountIncluded || baseName || (activeDevServices.length === 0 && activeFilmServices.length === 0)) && (
+                      <li>
+                        <span>{devAccountIncluded ? (lang === 'vi' ? 'Đăng ký tài khoản Dev' : 'Developer Account Registration') : baseName}</span>
+                        <b>{formatMoney(devAccountIncluded ? devAccountTotal : basePrice)}</b>
+                      </li>
+                    )}
+                    {[...activeDevServices, ...activeFilmServices].map((s) => (
+                      <li key={s.enName}>
+                        <span>{lang === 'vi' ? s.name : s.enName}</span>
+                        <b>+{formatMoney(s.price)}</b>
+                      </li>
+                    ))}
+                    {activeAddons.map((addon) => (
+                      <li key={addon.enName}>
+                        <span>{lang === 'vi' ? addon.name : addon.enName}</span>
+                        <b>+{formatMoney(addon.price)}</b>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="paper-total">
+                    <span>{lang === 'vi' ? 'Tổng cộng' : 'Total'}</span>
+                    <strong><RollingNumber text={formatMoney(total)} /></strong>
+                  </p>
+                  <div className="paper-pay">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={qrUrl} alt={lang === 'vi' ? 'Mã QR tạm ứng' : 'Deposit QR code'} width={120} height={120} loading="lazy" />
+                    <div>
+                      <p>{lang === 'vi' ? 'Quét mã tạm ứng (50%)' : 'Deposit QR Code (50%)'}</p>
+                      <p>{lang === 'vi' ? 'Số tiền cần ck:' : 'Amount to transfer:'} <b>{formatMoney(total / 2)}</b></p>
+                      <p>TPBank - {lang === 'vi' ? 'LÊ MINH QUANG' : 'LE MINH QUANG'}<br />10387412607</p>
+                    </div>
                   </div>
                 </div>
               </div>
-              <div className="bg-[#1d1d1f] rounded-[24px] p-8 sticky top-[64px] max-h-[calc(100vh-80px)] overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:'none'] [scrollbar-width:'none'] shadow-2xl text-[#f5f5f7]">
-                <h3 className="text-[13px] font-semibold tracking-wider text-[#86868b] uppercase mb-8">{t.sum_title}</h3>
-                
-                <div className="space-y-5 text-[15px] mb-8 pb-8 border-b border-white/10">
-                  {(devAccountIncluded || baseName || (activeDevServices.length === 0 && activeFilmServices.length === 0)) && (
-                  <div className="flex justify-between items-start">
-                    <span className="text-[#f5f5f7]/80">{devAccountIncluded ? (lang === 'vi' ? 'Đăng ký tài khoản Dev' : 'Developer Account Registration') : baseName}</span>
-                    <span className="font-semibold">{formatMoney(devAccountIncluded ? devAccountTotal : basePrice)}</span>
-                  </div>
-                  )}
-                  {[...activeDevServices, ...activeFilmServices].map((s, idx) => (
-                    <div key={`dev-${idx}`} className="flex justify-between items-start">
-                       <span className="text-[#f5f5f7]/80">{lang === 'vi' ? s.name : s.enName}</span>
-                      <span className="font-semibold">+{formatMoney(s.price)}</span>
-                    </div>
-                  ))}
-                  {activeAddons.map((addon, idx) => (
-                    <div key={idx} className="flex justify-between items-start">
-                       <span className="text-[#f5f5f7]/80">{lang === 'vi' ? addon.name : (addon as any).enName || addon.name}</span>
-                      <span className="font-semibold">+{formatMoney(addon.price)}</span>
-                    </div>
-                  ))}
+
+              <div className="calc-send">
+                <div>
+                  <input
+                    type="email"
+                    placeholder={lang === 'vi' ? "Nhập email để nhận báo giá..." : t.input_email}
+                    aria-label={t.input_email}
+                    value={clientEmail}
+                    onChange={(e) => setClientEmail(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        sendEmail();
+                      }
+                    }}
+                  />
+                  <button type="button" onClick={sendEmail} disabled={isSending}>{isSending ? t.btn_sending : t.btn_send_email}</button>
                 </div>
-
-                <div className="flex flex-wrap justify-between items-end gap-x-4 gap-y-1 mb-6">
-                  <span className="text-[19px] font-medium tracking-tight whitespace-nowrap">{lang === 'vi' ? 'Tổng cộng' : 'Total'}</span>
-                  <span className="text-[32px] leading-[1.15] sm:text-4xl font-semibold tracking-tight whitespace-nowrap"><RollingNumber text={formatMoney(total)} /></span>
-                </div>
-
-                <div className="bg-white rounded-[16px] p-5 mb-10 flex flex-col items-center text-center">
-                  <p className="text-[13px] font-semibold text-[#86868b] uppercase tracking-wider mb-3">{lang === 'vi' ? 'Quét mã tạm ứng (50%)' : 'Deposit QR Code (50%)'}</p>
-                  <div className="bg-[#f5f5f7] p-2 rounded-[12px] mb-3">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img 
-                      src={qrUrl} 
-                      alt="QR Tạm ứng" 
-                      className="w-40 h-40 rounded-[8px]" 
-                    />
-                  </div>
-                  <p className="text-[#1d1d1f] font-semibold text-[15px] mb-2">{lang === 'vi' ? 'Số tiền cần ck:' : 'Amount to transfer:'} <span className="text-[#0071e3] text-[17px]">{formatMoney(total / 2)}</span></p>
-                  <p className="text-[#1d1d1f] font-semibold text-[15px]">TPBank - {lang === 'vi' ? 'LÊ MINH QUANG' : 'LE MINH QUANG'}</p>
-                  <p className="text-[#1d1d1f] text-[14px] font-mono mt-0.5">10387412607</p>
-                </div>
-
-                <div className="space-y-4">
-                  <div className="flex flex-col gap-3">
-                    <input
-                      type="email"
-                      placeholder={lang === 'vi' ? "Nhập email để nhận báo giá..." : t.input_email}
-                      value={clientEmail}
-                      onChange={(e) => setClientEmail(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          sendEmail();
-                        }
-                      }}
-                      className="bg-white/10 border border-white/20 focus:border-white rounded-full px-5 py-4 text-[15px] text-white placeholder:text-white/50 outline-none transition-colors w-full"
-                    />
-                    <button
-                      onClick={sendEmail}
-                      disabled={isSending}
-                      className="bg-white hover:bg-[#f5f5f7] disabled:opacity-50 disabled:cursor-not-allowed px-6 py-4 rounded-full text-[15px] font-semibold transition-colors w-full shadow-[0_2px_8px_rgba(0,0,0,0.08)]"
-                    >
-                      <span className="bg-gradient-to-r from-[#022640] to-[#5786AB] bg-clip-text text-transparent">
-                        {isSending ? t.btn_sending : t.btn_send_email}
-                      </span>
-                    </button>
-                  </div>
-
-                  <button
-                    onClick={copyFormQuote}
-                    className="w-full bg-white/10 hover:bg-white/20 text-white py-4 rounded-full text-[15px] font-medium transition-colors flex items-center justify-center gap-2"
-                  >
-                    {isCopied ? t.btn_copied : t.btn_copy}
-                  </button>
-
-                  <a
-                    href="https://zalo.me/0387412607"
-                    onClick={handleZaloClick}
-                    className="w-full bg-white hover:bg-[#f5f5f7] py-4 rounded-full text-[15px] font-semibold transition-colors flex items-center justify-center gap-2 mt-4 shadow-[0_2px_8px_rgba(0,0,0,0.08)]"
-                  >
-                    <img src="/zaloicon.jpg" alt="Zalo" className="w-6 h-6 object-cover" />
-                    <span className="bg-gradient-to-r from-[#022640] to-[#5786AB] bg-clip-text text-transparent">
-                      {t.btn_zalo}
-                    </span>
-                  </a>
-                </div>
+                <button type="button" onClick={copyFormQuote}>{isCopied ? t.btn_copied : t.btn_copy}</button>
+                <a href="https://zalo.me/0387412607" onClick={handleZaloClick}>
+                  <Image src="/zaloicon.jpg" alt="" width={24} height={24} /> {t.btn_zalo}
+                </a>
               </div>
             </div>
           </div>
         </div>
       </section>
-
-
 
       {/* Extra Costs & Notes (Unified) */}
       <section data-reveal className="py-20 border-t border-[#d2d2d7]/50 bg-white">
@@ -1489,34 +1096,6 @@ export default function Home() {
                 <p className="text-[14px] text-[#5f636e] leading-relaxed">{lang === 'vi' ? item.descVi : item.descEn}</p>
               </div>
             ))}
-          </div>
-
-          <div data-reveal-item style={{ animationDelay: '300ms' }} className="tilt-card mt-8 bg-[#1d1d1f] rounded-[24px] p-8 text-white grid grid-cols-1 lg:grid-cols-2 gap-7 shadow-[0_4px_24px_rgba(0,0,0,0.08)] overflow-hidden">
-            <div className="flex flex-col justify-center md:px-2">
-              <p className="text-[13px] font-medium text-[#8abfe3] mb-2">{lang === 'vi' ? 'Dự án của StorePublish' : 'A StorePublish project'}</p>
-              <h3 className="text-3xl font-semibold tracking-tight mb-3">AutoFarm</h3>
-              <p className="text-[14px] text-white/75 leading-relaxed max-w-xl mb-6">
-                {lang === 'vi'
-                  ? 'Nền tảng tự động hoá social media cho nuôi nick, tương tác Threads, xử lý Facebook Reels và báo cáo trực tiếp qua Telegram.'
-                  : 'A social-media automation platform for account nurturing, Threads engagement, Facebook Reels workflows, and direct Telegram reporting.'}
-              </p>
-              <a href="https://www.autofarm.space/" target="_blank" rel="noopener noreferrer" className="w-fit inline-flex items-center justify-center px-5 py-3 rounded-full bg-white text-[#022640] text-[14px] font-semibold transition-transform duration-300 hover:scale-105">
-                {lang === 'vi' ? 'Mở AutoFarm' : 'Open AutoFarm'}
-              </a>
-            </div>
-
-            <div className="relative rounded-[18px] overflow-hidden bg-[#07131f] border border-white/15 shadow-2xl aspect-[16/10] group">
-              <iframe
-                src="https://www.autofarm.space/"
-                title="AutoFarm live preview"
-                loading="lazy"
-                referrerPolicy="strict-origin-when-cross-origin"
-                className="absolute inset-0 h-full w-full border-0 bg-white"
-              />
-              <a href="https://www.autofarm.space/" target="_blank" rel="noopener noreferrer" aria-label={lang === 'vi' ? 'Mở AutoFarm ở trang mới' : 'Open AutoFarm in a new tab'} title={lang === 'vi' ? 'Mở AutoFarm' : 'Open AutoFarm'} className="absolute right-3 top-3 grid h-10 w-10 place-items-center rounded-full bg-[#16171a] text-white opacity-0 translate-y-1 transition-all duration-300 group-hover:opacity-100 group-hover:translate-y-0 focus-visible:opacity-100">
-                <SquareArrowOutUpRight className="w-5 h-5" aria-hidden="true" />
-              </a>
-            </div>
           </div>
         </div>
       </section>

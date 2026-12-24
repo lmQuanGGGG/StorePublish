@@ -37,7 +37,7 @@ export const tiles: Tile[] = [
   { kind: "tag", src: 3, wide: [1.5, 24.5], depth: 140 },
   { kind: "menu", src: "/brand/tasting-menu-03.webp", wide: [11, 38.5], depth: -30 },
   { kind: "icon", src: app("ZhaoXi"), wide: [24.5, 26.5], tall: [37, 18.5], depth: 80 },
-  { kind: "film", src: "/films/new/kiem-hiep-3d.webp", wide: [34.5, 32], tall: [29, 35.5], depth: 40 },
-  { kind: "tag", src: 6, wide: [41, 8], depth: 100 },
+  { kind: "film", src: "/films/new/kiem-hiep-3d-poster.webp", wide: [34.5, 32], tall: [29, 35.5], depth: 40 },
+  { kind: "tag", src: 7, wide: [41, 8], depth: 100 },
   { kind: "icon", src: app("lightbase.space"), wide: [45, 24.5], depth: 60 },
 ];

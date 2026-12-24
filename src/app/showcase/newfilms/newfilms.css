@@ -1,0 +1,52 @@
+/* Khu Phim mới. data-mode: live = cảnh 3D dính màn hình, chạy theo tay cuộn; plain = hai màn chiếu đứng yên. */
+.fresh { position: relative; margin-top: clamp(90px, 14vh, 160px); }
+.fresh-canvas, .fresh-rail { display: none; }
+.fresh-screen { margin: 28px auto 0; width: min(100%, 980px); }
+.fresh-screen > div { position: relative; overflow: hidden; border-radius: 14px; background: #000; aspect-ratio: 16 / 9; }
+.fresh-screen video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.fresh-screen figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; margin-top: 16px; }
+.fresh-screen figcaption strong { color: #f2f4f8; font-size: clamp(19px, 1.7vw, 27px); font-weight: 700; font-stretch: 115%; line-height: 1.2; letter-spacing: var(--khit-nho); }
+.fresh-screen figcaption span { color: #a9afbd; font-size: 15px; line-height: 1.4; }
+.fresh-loud { position: absolute; top: 14px; right: 14px; display: inline-flex; align-items: center; gap: 7px; padding: 10px 14px; border: 0; border-radius: 999px; color: #fff; background: rgba(10, 11, 14, .66); font: 560 14px/1 var(--font-grotesk), sans-serif; cursor: pointer; transition: background .25s ease, color .25s ease; }
+.fresh-loud:hover { background: #fff; color: #0a0b0e; }
+.fresh :is(button, video):focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+
+.fresh-posters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(20px, 2.6vw, 44px); margin: clamp(48px, 8vh, 90px) 0 0; padding: 0; list-style: none; perspective: 1500px; }
+.fresh-posters > li { opacity: calc(.15 + var(--in, 1) * .85); transform: translateY(calc((1 - var(--in, 1)) * 90px)) rotateX(calc((1 - var(--in, 1)) * -34deg)); transform-origin: 50% 100%; }
+.fresh-card { display: block; width: 100%; padding: 0; border: 0; color: inherit; background: none; font: inherit; text-align: left; transition: rotate .5s cubic-bezier(.2, .8, .2, 1); }
+button.fresh-card { cursor: pointer; }
+.fresh-poster { position: relative; display: block; overflow: hidden; border-radius: 14px; background: #111318; box-shadow: 0 34px 64px -28px rgba(0, 0, 0, .95); }
+.fresh-poster img { display: block; width: 100%; height: auto; aspect-ratio: 2 / 3; object-fit: cover; transition: scale .8s cubic-bezier(.2, .8, .2, 1); }
+.fresh-card:hover .fresh-poster img { scale: 1.035; }
+.fresh-watch { position: absolute; top: 14px; left: 14px; display: inline-flex; align-items: center; gap: 7px; padding: 10px 14px; border-radius: 999px; color: #0a0b0e; background: rgba(255, 255, 255, .94); font: 560 14px/1 var(--font-grotesk), sans-serif; }
+.fresh-text { display: grid; gap: 5px; margin-top: 18px; color: #a9afbd; font-size: 15px; line-height: 1.45; }
+.fresh-text strong { color: #f2f4f8; font-size: clamp(18px, 1.5vw, 23px); font-weight: 700; font-stretch: 112%; line-height: 1.25; letter-spacing: var(--khit-nho); }
+.fresh-text small { font-size: 14px; }
+
+@media (prefers-reduced-motion: no-preference) and (min-height: 541px) {
+  .fresh[data-mode="live"] { margin-top: 0; }
+  .fresh[data-mode="live"] .fresh-stage { height: calc(var(--long) * 1svh + 100svh - 48px); margin-inline: calc(var(--page-x) * -1); }
+  .fresh[data-mode="live"] .fresh-view { position: sticky; top: 48px; height: calc(100svh - 48px); overflow: hidden; }
+  .fresh[data-mode="live"] .films-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .fresh[data-mode="live"] .fresh-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+  .fresh[data-mode="live"] .fresh-screen { position: absolute; margin: 0; opacity: 0; visibility: hidden; }
+  .fresh[data-mode="live"] .fresh-screen[data-on] { visibility: visible; }
+  .fresh[data-mode="live"] .fresh-screen > div { height: 100%; border-radius: 20px; background: none; aspect-ratio: auto; }
+  /* Chưa có hình thì để lộ cảnh 3D đang dừng đúng khung ấy, có rồi mới thay bằng phim. */
+  .fresh[data-mode="live"] .fresh-screen video { opacity: 0; transition: opacity .3s ease; }
+  .fresh[data-mode="live"] .fresh-screen video[data-ready] { opacity: 1; }
+  .fresh[data-mode="live"] .fresh-rail { position: absolute; right: var(--page-x); bottom: clamp(18px, 3.4svh, 34px); display: flex; gap: 20px; padding: 4px 18px 8px; border-radius: 999px; background: rgba(10, 11, 14, .62); opacity: var(--rail, 0); }
+}
+.fresh-rail button { padding: 8px 0; border: 0; border-bottom: 2px solid transparent; color: #a9afbd; background: none; font: 560 15px/1.2 var(--font-grotesk), sans-serif; cursor: pointer; transition: color .25s ease, border-color .25s ease; }
+.fresh-rail button:hover, .fresh-rail button[aria-pressed="true"] { color: #fff; }
+.fresh-rail button[aria-pressed="true"] { border-color: #fff; }
+
+@media (max-width: 760px) {
+  .fresh[data-mode="live"] .fresh-screen > div { border-radius: 12px; }
+  .fresh[data-mode="live"] .fresh-rail { right: 50%; width: max-content; translate: 50% 0; }
+  .fresh-screen figcaption { padding: 0 6px; }
+  /* Điện thoại: một hàng vuốt ngang, luôn thấy mép tấm kế tiếp. */
+  .fresh-posters { grid-template-columns: repeat(3, 72vw); gap: 14px; margin-inline: calc(var(--page-x) * -1); padding: 0 var(--page-x) 30px; overflow: auto hidden; scroll-snap-type: x mandatory; scroll-padding-inline: var(--page-x); scrollbar-width: none; }
+  .fresh-posters::-webkit-scrollbar { display: none; }
+  .fresh-posters > li { scroll-snap-align: start; }
+}

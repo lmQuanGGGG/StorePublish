@@ -11,7 +11,7 @@ import { createStoreFilm, FILM_END, FILM_FLOATING, prefersSmallFilm } from "./st
 type Language = "vi" | "en";
 type PublishedAppsProps = { apps: PublishedApp[]; webs: PublishedWeb[]; language: Language };
 type RingLink = { href: string; label: string };
-type RingItem = { key: string; name: string; tint: string; publisher: string; desc: string; icon: string; badge?: string; links: RingLink[] };
+type RingItem = { key: string; name: string; tint: string; publisher: string; desc: string; icon: string; wide?: boolean; badge?: string; links: RingLink[] };
 
 function localize(value: string, language: Language) {
   const [vi, en] = value.split("|||");
@@ -55,13 +55,12 @@ export default function PublishedApps({ apps, webs, language }: PublishedAppsPro
       publisher: web.publisher,
       desc: localize(web.desc, language),
       icon: web.icon,
+      wide: web.wide,
       badge: web.badge,
       links: web.url ? [{ href: web.url, label: t("Mở website", "Visit site") }] : [],
     })),
   ];
   const count = items.length;
-  const onAppStore = apps.filter((app) => app.appStore).length;
-  const onPlay = apps.filter((app) => app.googlePlay).length;
 
   useEffect(() => {
     const section = sectionRef.current;
@@ -72,7 +71,6 @@ export default function PublishedApps({ apps, webs, language }: PublishedAppsPro
     const tilt = section.querySelector<HTMLElement>("[data-apps-tilt]");
     const ring = section.querySelector<HTMLElement>("[data-apps-ring]");
     const cards = Array.from(section.querySelectorAll<HTMLElement>("[data-ring-item]"));
-    const counter = section.querySelector<HTMLElement>("[data-ring-counter]");
     const activeName = section.querySelector<HTMLElement>("[data-ring-name]");
     const progress = section.querySelector<HTMLElement>("[data-ring-progress]");
     const head = section.querySelector<HTMLElement>("[data-apps-head]");
@@ -103,7 +101,6 @@ export default function PublishedApps({ apps, webs, language }: PublishedAppsPro
       cards[activeIndex]?.removeAttribute("data-active");
       cards[best].setAttribute("data-active", "");
       activeIndex = best;
-      if (counter) counter.textContent = `${String(best + 1).padStart(2, "0")} / ${String(cards.length).padStart(2, "0")}`;
       if (activeName) activeName.textContent = name;
     };
 
@@ -228,11 +225,11 @@ export default function PublishedApps({ apps, webs, language }: PublishedAppsPro
         </div>
 
         <div className="published-apps-head" data-apps-head>
-          <h2 id="published-apps-title">{t("Đang chạy", "Live on")} <em>{t("trên Store", "the stores")}</em></h2>
+          <h2 id="published-apps-title">{t("Một vài dự án", "A few projects,")} <em>{t("đang chạy", "live today")}</em></h2>
           <p className="published-apps-summary">
             {t(
-              `${onAppStore} ứng dụng trên App Store, ${onPlay} trên Google Play và ${webs.length} sản phẩm web, công cụ`,
-              `${onAppStore} apps on the App Store, ${onPlay} on Google Play and ${webs.length} web products and tools`,
+              "Vài cái tên tiện kể ở đây. Những dự án còn lại, xin để dành khi gặp nhau.",
+              "A few names we can share here. The rest are better told in person.",
             )}
           </p>
         </div>
@@ -253,7 +250,9 @@ export default function PublishedApps({ apps, webs, language }: PublishedAppsPro
                     <article className="published-app" data-tilt="7">
                       {item.badge && <span className="published-app-badge">{item.badge}</span>}
                       <div className="published-app-art">
-                        <Image className="published-app-icon" src={item.icon} alt={`${item.name} logo`} width={256} height={256} sizes="160px" />
+                        {item.wide
+                          ? <Image className="published-app-plate" src={item.icon} alt={`${item.name} logo`} width={960} height={311} sizes="250px" />
+                          : <Image className="published-app-icon" src={item.icon} alt={`${item.name} logo`} width={256} height={256} sizes="160px" />}
                       </div>
                       <h3>{item.name}</h3>
                       <p className="published-app-desc">{item.desc}</p>
@@ -277,7 +276,6 @@ export default function PublishedApps({ apps, webs, language }: PublishedAppsPro
         </div>
 
         <div className="apps-ring-hud" data-apps-hud aria-hidden="true">
-          <span data-ring-counter>{`01 / ${String(count).padStart(2, "0")}`}</span>
           <span className="apps-ring-track"><i data-ring-progress /></span>
           <strong data-ring-name>{items[0]?.name}</strong>
         </div>

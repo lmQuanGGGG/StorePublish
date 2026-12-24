@@ -19,7 +19,7 @@ export default function RollingNumber({ text }: { text: string }) {
       if (!entry.isIntersecting) return;
       setSeen(true);
       observer.disconnect();
-    }, { rootMargin: "0px 0px -10% 0px" });
+    }, { rootMargin: "0px 0px -2% 0px" });
     observer.observe(root);
     return () => observer.disconnect();
   }, []);

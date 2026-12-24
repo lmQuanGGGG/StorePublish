@@ -142,6 +142,8 @@ export type PublishedWeb = {
   desc: string;
   /** Logo đặt trong public/apps/. */
   icon: string;
+  /** Logo có cả chữ, nằm ngang: đặt trên tấm bảng trắng thay cho ô vuông. */
+  wide?: boolean;
   /** Bỏ trống với công cụ chỉ chạy nội bộ. */
   url?: string;
   badge: "WEB" | "TOOL";
@@ -149,12 +151,13 @@ export type PublishedWeb = {
 
 export const publishedWebs: PublishedWeb[] = [
   {
-    name: "Triệu Hy Media",
+    name: "Triệu Hỷ Media",
     tint: "#a65f2c",
     publisher: "trieuhymedia.net",
     desc: "Website công ty đa ngôn ngữ (VI, EN, ZH) cùng cổng tài liệu nội bộ|||Multilingual company website (VI, EN, ZH) with an internal document portal",
     url: "https://trieuhymedia.net/vi",
-    icon: "/apps/trieuhymedia.png",
+    icon: "/apps/trieu-hy-media.png",
+    wide: true,
     badge: "WEB",
   },
   {
@@ -187,7 +190,8 @@ export const publishedWebs: PublishedWeb[] = [
 ];
 
 // Phim AI và thiết kế (phần "Phim AI & Thiết kế"). Muốn đổi phim: sửa danh sách dưới,
-// đặt video lên máy chủ phim (FILMS_URL trong AiFilms.tsx) ở <mã>/tap-<n>.mp4 và poster vào public/films/posters/<mã>.jpg.
+// đặt video lên máy chủ phim (FILMS_URL trong reel/FilmReel.tsx) ở <mã>/tap-<n>.mp4, poster vào public/films/posters/<mã>.jpg,
+// và dải khung hình in trên cuộn phim vào public/films/reel/<mã>.webp (chỗ của từng khung ghi ở reel/frames.json, cùng thứ tự với danh sách dưới).
 export type AiFilm = {
   code: string;
   title: string;
@@ -218,14 +222,17 @@ export type NewFilm = {
   /** Câu in trên poster. */
   line?: string;
   note: string;
-  /** Đã có đoạn ngắn để xem hay mới chỉ có poster. */
-  clip: boolean;
+  /** Tệp poster dọc 2:3 trong public/films/new/. */
+  poster: string;
+  /** Tệp phim xem thử trong public/films/new/ (kèm ảnh khung đầu cùng tên đuôi .webp); để trống là mới có poster. Thay phim thì đặt tên tệp mới, vì trình duyệt giữ bản cũ 30 ngày. */
+  film?: string;
 };
 
+// Hai phim có tệp xem thử được chiếu trong cảnh 3D ở khu Phim mới; thứ tự và mốc chiếu nằm ở newfilms/reel.ts (HOLDS).
 export const newFilms: NewFilm[] = [
-  { code: "the-ninth-bell", title: "The Ninth Bell", line: "Mỗi khi chuông reo, lại có người biến mất|||When it rings, someone disappears", note: "Tập 1, 5 phút 27|||Episode 1, 5 min 27", clip: true },
-  { code: "borrowed-days", title: "Borrowed Days", line: "Mỗi ngày tôi sống, anh là người trả giá|||Every day I live, he pays for", note: "Mới có poster|||Poster only for now", clip: false },
-  { code: "kiem-hiep-3d", title: "Phim kiếm hiệp 3D|||3D wuxia film", note: "Chưa đặt tên, 1 phút 14|||Untitled, 1 min 14", clip: true },
+  { code: "kiem-hiep-3d", title: "Phim kiếm hiệp 3D|||3D wuxia film", note: "Chưa đặt tên, 1 phút 14|||Untitled, 1 min 14", poster: "kiem-hiep-3d-poster", film: "kiem-hiep-3d-phim" },
+  { code: "the-ninth-bell", title: "The Ninth Bell", line: "Mỗi khi chuông reo, lại có người biến mất|||When it rings, someone disappears", note: "2 phút đầu của tập 1|||First 2 minutes of episode 1", poster: "the-ninth-bell", film: "the-ninth-bell-tap-1" },
+  { code: "borrowed-days", title: "Borrowed Days", line: "Mỗi ngày tôi sống, anh là người trả giá|||Every day I live, he pays for", note: "Mới có poster|||Poster only for now", poster: "borrowed-days" },
 ];
 
 export type BrandWork = {

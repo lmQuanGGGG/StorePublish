@@ -11,6 +11,8 @@ const nextConfig: NextConfig = {
       { source: "/films/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=2592000, stale-while-revalidate=86400" }] },
       // Ảnh cảnh điện thoại nằm trong thư mục có số bản (storeFilm.ts), không bao giờ sửa tại chỗ.
       { source: "/store/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
+      // Cảnh văn phòng ở đầu trang cũng vậy (HOUSE trong stage/timeline.ts).
+      { source: "/office/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
     ];
   },
 };

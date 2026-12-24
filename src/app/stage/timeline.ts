@@ -3,6 +3,9 @@
 
 export type Span = readonly [from: number, to: number];
 
+/** Hình và khối của văn phòng. Trình duyệt giữ các tệp này rất lâu nên thay hình thì tăng số thư mục, đừng ghi đè. */
+export const HOUSE = "/office/v1";
+
 export const SHOTS = {
   /** Khung hình lúc mở trang (thấy trọn biển chữ) chuyển dần về khung đi bộ. */
   frame: [0.03, 0.155],
@@ -10,15 +13,11 @@ export const SHOTS = {
   foot: [0.04, 0.085],
   /** Hai cánh cửa kính mở ra. */
   doors: [0.115, 0.205],
-  /** Ánh đèn trong nhà đổi từ vàng sáng (nhìn từ phố) sang dịu (đứng bên trong). */
-  inside: [0.07, 0.19],
-  /** Khung cửa đen lướt ngang ống kính để sang phòng kế: khu làm việc → phòng khách → phòng họp. */
-  wipes: [[0.45, 0.55], [0.67, 0.77]],
   /** Trong màn hình phòng họp, trang của khu kế tiếp trượt lên trong lúc máy quay đi thẳng vào. */
   screen: [0.872, 0.93],
   /** Trắng hẳn, bằng màu nền của khu kế tiếp. */
   white: [0.93, 0.955],
-} as const satisfies Record<string, Span | readonly Span[]>;
+} as const satisfies Record<string, Span>;
 
 /** Khoảng hiện của từng khối chữ, theo thứ tự các phòng đi qua. */
 export const CAPTIONS = {
@@ -30,12 +29,6 @@ export const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
 export const seg = (p: number, [from, to]: Span) => clamp01((p - from) / (to - from));
 export const smooth = (t: number) => t * t * (3 - 2 * t);
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
-
-/** Vị trí ngang của khung cửa lướt qua (1 = mép phải, 0 = mép trái); bắt đầu và kết thúc ở ngoài màn hình. */
-export const seam = (p: number, span: Span) => {
-  const t = seg(p, span);
-  return mix(1.14, -0.14, mix(t, smooth(t), 0.4));
-};
 
 /** Đường cong mượt đi qua các mốc [tiến độ, giá trị]; không vọt lố và không khựng ở giữa mốc. */
 export function track(keys: readonly (readonly [p: number, value: number])[]) {

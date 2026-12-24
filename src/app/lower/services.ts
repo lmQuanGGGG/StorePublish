@@ -176,6 +176,28 @@ export const serviceGroups: ServiceGroup[] = [
     note: ["Lưu ý: Mỗi gói gồm 2 vòng chỉnh sửa và bàn giao MP4 1080p. Giá chưa gồm bản quyền nhạc thương mại, diễn viên/giọng đọc người thật và credit model AI cao cấp theo yêu cầu riêng. Thời gian: TVC 3–5 ngày, phim 1 tập 5–7 ngày, series 10 tập 2–4 tuần.", "Note: Every package includes 2 revision rounds and 1080p MP4 delivery. Prices exclude commercial music licensing, real actors/voice talent and premium AI model credits requested separately. Timeline: ad spot 3–5 days, single episode 5–7 days, 10-episode series 2–4 weeks."],
   },
   {
+    id: "motion",
+    label: ["Motion Graphic", "Motion Graphics"],
+    rows: [
+      {
+        name: ["Video quảng cáo motion graphic", "Motion Graphic Ad"],
+        detail: ["Quảng cáo sản phẩm, app, dịch vụ hoặc chương trình khuyến mãi bằng chữ, hình khối và chuyển động; có nhạc và giọng đọc.", "Ads for products, apps, services or promotions built from type, shapes and motion, with music and voice-over."],
+        price: ["Báo giá theo yêu cầu", "Quote on request"],
+      },
+      {
+        name: ["Video đưa tin / bản tin ngắn", "News Bulletin Video"],
+        detail: ["Biên tập nội dung thành bản tin ngắn có giọng đọc, phụ đề chạy theo lời và ghi rõ nguồn tin.", "Your story edited into a short bulletin with voice-over, word-by-word captions and credited sources."],
+        price: ["Báo giá theo yêu cầu", "Quote on request"],
+      },
+      {
+        name: ["Video chia sẻ kiến thức", "Explainer Video"],
+        detail: ["Mẹo, hướng dẫn, giải thích khái niệm bằng hình minh hoạ chuyển động, hợp với kênh YouTube, TikTok và fanpage.", "Tips, how-tos and concepts explained with animated illustration for YouTube, TikTok and social pages."],
+        price: ["Báo giá theo yêu cầu", "Quote on request"],
+      },
+    ],
+    note: ["Lưu ý: Một nội dung dựng được cả khổ ngang 16:9 lẫn khổ dọc 9:16. Giá tuỳ độ dài và số cảnh, nhắn Zalo để nhận báo giá.", "Note: One script can be delivered in both 16:9 and 9:16. Pricing depends on length and number of scenes; message us on Zalo for a quote."],
+  },
+  {
     id: "dev",
     label: ["Tài khoản Dev", "Dev Account"],
     rows: [
