@@ -1,6 +1,6 @@
 # Văn phòng StorePublish: ghi chú
 
-**Trạng thái: đang làm.** Cảnh và khối đã chốt. Đang dựng đợt nhanh 17 hình ngang 1600x1000, rồi tới bản cuối đè cùng tên. Hình nào đã có thì `ready: true` trong `out/views.json`.
+**Trạng thái: đang làm.** Cảnh và khối đã chốt. Bộ dọc, hình mở màn, hình bù đã xong; đang dựng nốt bản cuối ngang 2240x1400 đè cùng tên. Hình nào đã có thì `ready: true` trong `out/views.json`.
 
 ## Cho phiên ghép trang
 - Đã làm ba góp ý (ánh trời +18%, ánh ấm ra bậc thềm, hai khung tranh cạnh logo) và xuất lại khối cùng lượt: 259.346 tam giác. Hãy tải lại `mesh.bin`, `scene.json`, `views.json`.
@@ -17,7 +17,7 @@
 - XONG o-00 và o-01, 1440x1800, 36 mẫu: 11 phút (596 và 634 giây).
 - XONG fill-00..14, 1280x800, 32 mẫu: 31 phút (181-258 giây một hình).
 - Quy tắc kính bên dưới đã thử trong `check.py` (hàm `crosses`, trọng số nhân 0,0001 khi hình nhìn qua kính thừa, và tiếp tục tìm hình xa hơn cho điểm đó): tường trái phòng họp ở p 0,79 sạch hẳn, điểm lệch quá 24/255 giảm từ 7,41% xuống 2,01%. Nên áp dụng trong trang.
-- Bản cuối ngang đang chạy theo thứ tự d-00..05, 13..16, 6..12.
+- Bản cuối ngang 2240x1400, 36 mẫu: d-00..05 và d-13..16 đã đẩy (67 phút, 700-952 giây một hình, chạy hai hình cùng lúc), đã xem từng hình. Đang chạy tiếp d-06..12; trong lúc chờ, 7 hình này là bản nhanh 1600x1000 và vẫn khớp khối.
 - Đính chính: chữ "digital" trên poster vẫn thiếu chữ "g" trong m-10..12 vừa đẩy (chưa sửa tận gốc). Nay đã sửa và đẩy lại m-10, m-11, m-12, chỉ thay mặt poster; hãy tải lại 3 tệp này. Khối không đổi. Đã kiểm 207 chữ của cả ba phông, không còn chữ nào hỏng.
 - Khi trộn hình: nếu đường từ mắt của một hình tới điểm đang vẽ đi xuyên một tấm `glass` mà đường từ máy quay của trang thì không, hãy giảm mạnh trọng số hình đó. Nếu không, tường trái phòng họp ở p khoảng 0,79 dính bóng mờ của cánh cửa kính (thấy rõ trong `preview/check-790.webp`). Hình bù số 14 chụp chỗ này không qua kính.
 - Hai phiên không nhắn trực tiếp được cho nhau từ phía này, nên mọi trả lời nằm ở mục này.
