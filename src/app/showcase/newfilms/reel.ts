@@ -144,9 +144,11 @@ export function direct(at: number, plan: Layout, time: number, sway: readonly [n
   };
   const line = (sheet: string, on: number, spot: Omit<Letters, "sheet" | "on" | "sink">, sink: Letters["sink"]): Letters[] => (on > 0 ? [{ sheet, on, sink, ...spot }] : []);
 
+  // Khung dọc: cỡ chữ đo theo chiều cao khung hình, nên máy càng cao thì phải bớt lại cho dòng chữ không rộng hơn tấm hình.
+  const slim = Math.min(1, (1.12 * plan.poster.w) / plan.poster.h);
   const dragon = () => view("k2", roads.dragon, "poster", TURNS.dragon, 0.05, {
     weather: SNOW,
-    letters: line("new", 1 - seg(at, [70, 92]), { under: "roof", depth: 7, align: 0.5, ...(plan.tall ? { at: [0.345, 0.02], size: 0.085 } : { at: [0.55, 0], size: 0.205 }) }, rise(at, -88, 5)),
+    letters: line("new", 1 - seg(at, [70, 92]), { under: "roof", depth: 7, align: 0.5, ...(plan.tall ? { at: [0.345, 0.02], size: 0.085 * slim } : { at: [0.55, 0], size: 0.205 }) }, rise(at, -88, 5)),
   });
   const clash = () => view("k3", roads.clash, "full", TURNS.clash, 0.03, { weather: { kind: "sparks", much: 1 - seg(at, [262, 284]), from: [-0.06, 0.04, -1.72] } });
   const gate = () => view("k1", roads.gate, "full", TURNS.gate, 0.12 * (1 - seg(at, [330, 379])), { weather: { ...SNOW, much: 1 - seg(at, [350, 379]) } });
@@ -154,7 +156,7 @@ export function direct(at: number, plan: Layout, time: number, sway: readonly [n
   const giant = () => view("c3", roads.giant, "screen", TURNS.giant, 0.12 * seg(at, [474, 520]), {
     weather: { ...RAIN, much: 0.8 }, move: { layer: "giant", by: [0, mix(-10.5, 0, smooth(seg(at, [482, 536]))), 0] },
     letters: plan.tall
-      ? line("whole", bell, { under: "right", depth: 16, align: 0.5, at: [0.52, -0.05], size: 0.06 }, rise(at, 508, 1.6))
+      ? line("whole", bell, { under: "right", depth: 16, align: 0.5, at: [0.546, -0.05], size: 0.06 * slim }, rise(at, 508, 1.6))
       : [...line("the-ninth", bell, { under: "right", depth: 16, align: 1, at: [0.458, 0.075], size: 0.106 }, rise(at, 506, 1.8)), ...line("bell", bell, { under: "right", depth: 16, align: 0, at: [0.694, 0.075], size: 0.106 }, rise(at, 522, 1.8))],
   });
   const robot = () => view("c2", roads.robot, "full", [], 0.06, { weather: RAIN });
