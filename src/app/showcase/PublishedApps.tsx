@@ -10,7 +10,7 @@ import { clamp01, mix, smooth } from "../stage/timeline";
 import type { PublishedApp, PublishedWeb } from "./data";
 import { createStoreFilm, FILM_END, FILM_FLOATING, prefersSmallFilm } from "./storeFilm";
 import { faces, floating, PLAIN } from "./apps/faces";
-import { glide, layOut, matched, nearest, poseOf, stepper, type Layout, type Pose } from "./apps/orb";
+import { covering, glide, layOut, matched, nearest, poseOf, stepper, type Layout, type Pose } from "./apps/orb";
 import "./apps/apps.css";
 
 type Language = "vi" | "en";
@@ -138,6 +138,7 @@ export default function PublishedApps({ apps, webs, language }: PublishedAppsPro
 
       const place = () => {
         const { fly } = show, still = steps.at === Math.round(steps.at), dot = window.devicePixelRatio || 1;
+        const cover = fly < 1 ? null : covering(steps.at, count, layout);
         cards.forEach((card, index) => {
           const away = nearest(index - steps.at, count), rank = Math.abs(away), near = 1 - (2 * rank) / count;
           let pose = poseOf(away, count, layout), seen = 1;
@@ -154,8 +155,9 @@ export default function PublishedApps({ apps, webs, language }: PublishedAppsPro
           // Gần người xem thì đi theo con trỏ nhiều hơn một chút, nên cả vòng có chiều sâu.
           const x = pose.x + sway.x * (4 + 16 * pose.scale), y = pose.y + sway.y * (3 + 11 * pose.scale), sharp = still && !rank && fly === 1;
           card.style.transform = `translate3d(${sharp ? Math.round(x * dot) / dot : x.toFixed(2)}px, ${sharp ? Math.round(y * dot) / dot : y.toFixed(2)}px, 0)${pose.turn ? ` rotate(${pose.turn.toFixed(2)}deg)` : ""} scale(${pose.scale.toFixed(4)})`;
-          const level = String(count * 2 - Math.floor(rank * 2));
+          const over = cover?.next === index, level = String(over ? count * 2 + 1 : count * 2 - Math.floor(rank * 2));
           if (card.style.zIndex !== level) card.style.zIndex = level;
+          card.style.clipPath = !over ? "" : layout.upright ? `inset(-40% -40% -60% ${cover.cut.toFixed(1)}px)` : `inset(-40% -40% ${cover.cut.toFixed(1)}px -40%)`;
           const shade = seen.toFixed(3);
           if (card.style.opacity !== shade) {
             card.style.opacity = shade;

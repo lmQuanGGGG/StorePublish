@@ -8,6 +8,8 @@ import { clamp01, mix, smooth } from "../../stage/timeline";
 export const RATIO = 3 / 4;
 /** Thẻ ở xa nhất chỉ còn chừng này so với thẻ chính. */
 const LEAST = 0.07;
+/** Giữa hai nấc, từ chính giữa ra mỗi bên chừng này nấc là khúc thẻ sau lướt phủ lên thẻ trước. Vòng nghỉ lệch tối đa 0,11 nấc nên khúc này không chạm tới lúc nghỉ. */
+const COVER = 0.36;
 const TAU = Math.PI * 2;
 
 export type Pose = { x: number; y: number; scale: number; turn: number };
@@ -57,6 +59,20 @@ export function poseOf(away: number, count: number, { upright, x, y, radius }: L
   const angle = (away * TAU) / count, near = 1 - Math.abs(angle) / Math.PI;
   const scale = LEAST + (1 - LEAST) * near ** (upright ? 1.7 : 1.06), side = Math.sin(angle) * radius, front = Math.cos(angle) * radius;
   return upright ? { x: x + side, y: y + front, scale, turn: 0 } : { x: x + front, y: y - side, scale, turn: 0 };
+}
+
+/**
+ * Hai thẻ to nhất chồng lên nhau gần hết. Đổi thứ tự trên dưới của chúng trong một khung hình thì nhìn như giật, nên giữa hai nấc thẻ sau (`next`)
+ * nằm hẳn lên trên nhưng bị cắt mép đi trước: `cut` px (trên thẻ chưa thu nhỏ) giảm dần từ đúng chỗ thẻ trước đang che xuống dưới 0, vừa đủ chừa bóng đổ.
+ */
+export function covering(at: number, count: number, layout: Layout): { next: number; cut: number } | null {
+  const first = Math.floor(at), t = (at - first - 0.5 + COVER) / (COVER * 2);
+  if (t <= 0 || t >= 1) return null;
+  const front = poseOf(first - at, count, layout), after = poseOf(first + 1 - at, count, layout), half = layout.card / 2;
+  const lap = layout.upright
+    ? front.x + front.scale * half - (after.x - after.scale * half)
+    : after.y + after.scale * half * RATIO - (front.y - front.scale * half * RATIO);
+  return { next: (first + 1 + count) % count, cut: mix(lap / after.scale, -layout.card * 0.2, smooth(t)) };
 }
 
 /** Tư thế của thẻ sao cho icon in trên thẻ (`spot`) trùng khít với icon đang lơ lửng ở (x, y), rộng `size`, nghiêng `turn` độ. */

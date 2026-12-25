@@ -9,7 +9,9 @@
 .motion[data-live] .motion-canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .motion[data-settled] .motion-canvas { opacity: 0; transition: opacity .25s ease .05s; }
 .motion[data-live]:not([data-settled]) .motion-list { pointer-events: none; }
-.motion[data-live]:not([data-settled]) .motion-screen { opacity: 0; }
+.motion[data-live] .motion-screen { background: none; transition: box-shadow .4s ease; } /* bóng của thẻ thật đậm dần lên, không bật ra */
+.motion[data-live]:not([data-settled]) .motion-screen { box-shadow: 0 40px 70px -40px rgba(22, 23, 26, 0); }
+.motion[data-live]:not([data-settled]) .motion-screen video { opacity: 0; }
 
 .motion-head { position: relative; z-index: 1; display: grid; grid-template-columns: auto minmax(0, 400px); align-items: end; justify-content: space-between; gap: 14px 40px; }
 .motion-head h2 { margin: 0; font-size: clamp(38px, 5vw, 84px); font-weight: 700; line-height: 1.04; letter-spacing: var(--khit); word-spacing: .05em; }
@@ -19,13 +21,18 @@
 
 .motion-list { --tall: min(100svh - 48px - clamp(28px, 5svh, 60px) - clamp(20px, 3.4svh, 40px) - clamp(120px, 11vw, 180px) - 128px, 29.2vw); display: flex; align-items: center; justify-content: center; gap: clamp(18px, 2vw, 34px); align-self: center; min-width: 0; margin: 0; padding: 0; list-style: none; }
 /* Bề ngang ghi thẳng: để tự tính thì Safari lấy cỡ gốc của video, ba màn hình lệch hàng. */
-.motion-card { flex: none; width: calc(var(--tall) * 9 / 16); }
-.motion-card[data-wide] { width: calc(var(--tall) * 16 / 9); }
+.motion-card { --ratio: 9 / 16; flex: none; width: calc(var(--tall) * var(--ratio)); }
+.motion-card[data-wide] { --ratio: 16 / 9; }
 /* Trong mã thì video chính đứng đầu; trên màn hình rộng nó đứng giữa. */
 .motion-card:nth-child(1) { order: 2; }
 .motion-card:nth-child(2) { order: 1; }
 .motion-card:nth-child(3) { order: 3; }
-.motion-screen { height: var(--tall); background: #16171a; box-shadow: 0 40px 70px -40px rgba(22, 23, 26, .5); }
+.motion-screen { height: var(--tall); background: #e6e7eb; box-shadow: 0 40px 70px -40px rgba(22, 23, 26, .5); }
+/* Cỡ khung là số lẻ thì trình duyệt làm tròn video và nền mỗi thứ một kiểu, mép hở ra một vạch. Bội số của 4 thì màn hình phóng 125%, 150% cũng ra điểm ảnh chẵn. */
+@supports (width: round(9px, 4px)) {
+  .motion-card { width: round(var(--tall) * var(--ratio), 4px); }
+  .motion-screen { height: round(var(--tall), 4px); }
+}
 .motion-screen video { display: block; width: 100%; height: 100%; object-fit: cover; cursor: pointer; }
 .motion-note { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; align-items: center; gap: 6px 10px; height: 104px; margin-top: 14px; opacity: var(--notes, 1); }
 .motion-note strong { font-size: clamp(17px, 1.35vw, 21px); font-weight: 650; line-height: 1.25; letter-spacing: var(--khit-nho); }
@@ -50,7 +57,7 @@
   .motion-list::-webkit-scrollbar { display: none; }
   .motion-card { scroll-snap-align: start; }
   .motion-card:nth-child(n) { order: 0; }
-  .motion-card[data-wide] { width: calc(var(--tall) * 9 / 16); }
+  .motion-card[data-wide] { --ratio: 9 / 16; }
   .motion-note { height: 100px; margin-top: 12px; }
   .motion-card[data-wide] .motion-keys span { display: none; }
   .motion-card[data-wide] .motion-keys button:last-child { padding: 0 9px; }

@@ -12,6 +12,8 @@ import "./motion.css";
 
 const FLAT = "(prefers-reduced-motion: reduce), (max-height: 540px)";
 const TALL = "(max-width: 760px)";
+/** Giây hình 3D tan hết vào video thật, dài hơn .motion-canvas trong motion.css một chút. */
+const MELT = 0.36;
 const fileOf = (clip: MotionClip, tall: boolean, english: boolean) =>
   `/films/motion/${tall ? clip.file : clip.wide ?? clip.file}${english && clip.english ? "-en" : ""}`;
 
@@ -122,18 +124,19 @@ export default function MotionFilms({ language }: { language: "vi" | "en" }) {
         }).catch(() => undefined);
       });
 
+      // Lúc tan vào video thật, hình vẽ vẫn phải chạy theo video thêm chừng ấy giây: đứng lại là hai hình lệch nhau, nhìn ra bóng đôi.
+      let melt = 0;
       const steps = runScene(root, (dt) => {
         const top = tall ? head.getBoundingClientRect().bottom : root.getBoundingClientRect().top, p = (BAR - top) / room, settled = p >= SETTLED;
         const on = p > -height / room && p < 1 + height / room;
         root.toggleAttribute("data-settled", settled);
         list.style.setProperty("--notes", seg(p, [SETTLED - 0.05, SETTLED + 0.05]).toFixed(3));
-        if (settled) {
-          playSeen();
-          return false;
-        }
-        if (list.scrollLeft) list.scrollLeft = 0;
+        melt = settled ? Math.max(0, melt - dt) : MELT;
+        if (settled) playSeen();
+        else if (list.scrollLeft) list.scrollLeft = 0;
+        if (settled && !melt) return false;
         videos.forEach((video, index) => {
-          play(video, on && (index === 0 || p > JOINED));
+          if (!settled) play(video, on && (index === 0 || p > JOINED));
           const news = told ? fresh[index] : !video.paused;
           if (!news || video.readyState < 2) return;
           fresh[index] = false;
