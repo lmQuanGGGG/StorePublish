@@ -7,6 +7,7 @@ import { sharpness } from "../../gl/kit";
 import { BAR, runScene } from "../../lower/scene";
 import { seg, smooth } from "../../stage/timeline";
 import type { AiFilm } from "../data";
+import { holdFilm } from "../hold";
 import { CODES, direct, layRoll, LONG, stopAt } from "./roll";
 import { createStrip, type Strip } from "./strip";
 import "./reel.css";
@@ -29,11 +30,9 @@ const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds
 // Trên cuộn phim là các khung cắt từ phim thật; tới mỗi phim thì cuộn phim dừng, khung chính nằm ngay trước mặt
 // và thẻ <video> thật nằm khít lên khung ấy để chiếu luôn.
 //
-// Tải trước và giữ bộ nhớ đệm:
-// - Video chỉ được gắn khi khu này sắp vào màn hình.
-// - Mọi tập giữ nguyên thẻ <video> sau khi gắn, nên đổi qua lại không phải tải lại từ đầu.
-// - Tập đang xem preload="auto"; rê chuột hoặc focus vào phim, tập nào thì tập đó được "làm nóng"; xem được một đoạn
-//   thì tự làm nóng tập kế tiếp. Các tập còn lại preload="none" để không tranh băng thông với tập đang phát.
+// Mở phim (xem hold.ts, mở nhiều phim cùng lúc là nghẽn đường truyền):
+// - Chỉ mở khi khu này còn trong tầm một màn hình, cuộn đi xa thì nhả hết.
+// - Mỗi lúc mở tập đang xem, thêm nhiều nhất một tập dự bị: tập vừa được rê chuột hoặc focus tới, hoặc tập kế tiếp khi tập này sắp hết.
 export default function FilmReel({ films, language }: { films: AiFilm[]; language: Language }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const videos = useRef(new Map<string, HTMLVideoElement>());
@@ -41,10 +40,12 @@ export default function FilmReel({ films, language }: { films: AiFilm[]; languag
   const barRef = useRef<HTMLSpanElement>(null);
   const stripRef = useRef<Strip | null>(null);
   const [near, setNear] = useState(false);
+  const [within, setWithin] = useState(false);
   const [filmIndex, setFilmIndex] = useState(0);
   /** Tập đang xem của từng phim. */
   const [chosen, setChosen] = useState<Readonly<Record<string, number>>>({});
-  const [warm, setWarm] = useState<ReadonlySet<string>>(new Set());
+  /** Tập dự bị, mở sẵn cạnh tập đang xem. */
+  const [spare, setSpare] = useState<string | null>(null);
   // Tự phát khi khung phim đã nằm yên trước mặt, tự dừng khi cuộn đi. Trình duyệt chỉ cho tự phát khi tắt tiếng,
   // nên mặc định tắt tiếng và có nút bật tiếng.
   const [onScreen, setOnScreen] = useState(false);
@@ -57,14 +58,18 @@ export default function FilmReel({ films, language }: { films: AiFilm[]; languag
   const t = (vi: string, en: string) => (language === "vi" ? vi : en);
 
   const film = films[filmIndex], episode = chosen[film.code] ?? film.episodes[0].number, activeKey = videoKey(film.code, episode);
-  const warmUp = (key: string) => setWarm((current) => (current.has(key) ? current : new Set(current).add(key)));
 
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
     const seen = new IntersectionObserver(([entry]) => entry.isIntersecting && setNear(true), { rootMargin: "200% 0px" });
+    const reach = new IntersectionObserver(([entry]) => setWithin(entry.isIntersecting), { rootMargin: "100% 0px" });
     seen.observe(root);
-    return () => seen.disconnect();
+    reach.observe(root);
+    return () => {
+      seen.disconnect();
+      reach.disconnect();
+    };
   }, []);
 
   // Dựng cuộn phim khi sắp cuộn tới.
@@ -129,23 +134,24 @@ export default function FilmReel({ films, language }: { films: AiFilm[]; languag
     };
   }, [films, language, near]);
 
-  // Đổi phim, đổi tập hoặc cuộn ra vào: dừng các tập khác, tập đang chọn phát khi đang xem và người xem chưa tự dừng.
+  // Đổi phim, đổi tập hoặc cuộn ra vào: dừng và nhả các tập khác, tập đang chọn phát khi đang xem và người xem chưa tự dừng.
   useEffect(() => {
     videos.current.forEach((video, key) => {
       video.muted = muted;
       if (key !== activeKey && !video.paused) video.pause();
+      holdFilm(video, within && (key === activeKey || key === spare));
     });
     const active = videos.current.get(activeKey);
     if (!active) return;
     if (onScreen && !pausedByUser.current) void active.play().catch(() => setPlaying(false));
     else if (!active.paused) active.pause();
-  }, [activeKey, onScreen, near, muted]);
+  }, [activeKey, onScreen, near, muted, within, spare]);
 
   const goTo = (index: number) => {
     const root = rootRef.current, view = root?.querySelector<HTMLElement>(".reel-view");
     if (!root || !view) return;
     pausedByUser.current = false;
-    warmUp(videoKey(films[index].code, chosen[films[index].code] ?? films[index].episodes[0].number));
+    setSpare(videoKey(films[index].code, chosen[films[index].code] ?? films[index].episodes[0].number));
     if (root.dataset.mode === "plain") {
       setFilmIndex(index);
       return;
@@ -171,9 +177,9 @@ export default function FilmReel({ films, language }: { films: AiFilm[]; languag
                 }}
                 className="reel-video"
                 data-active={active || undefined}
-                src={videoSrc(item.code, part.number)}
+                data-src={videoSrc(item.code, part.number)}
                 poster={posterSrc(item.code)}
-                preload={active || warm.has(key) ? "auto" : "none"}
+                preload="auto"
                 playsInline
                 muted={muted}
                 controls={active && !failed.has(key)}
@@ -195,7 +201,8 @@ export default function FilmReel({ films, language }: { films: AiFilm[]; languag
                   if (onScreenRef.current && !event.currentTarget.ended) pausedByUser.current = true;
                 }}
                 onVolumeChange={(event) => active && setMuted(event.currentTarget.muted)}
-                onError={() => setFailed((current) => new Set(current).add(key))}
+                onEmptied={() => active && setPlaying(false)}
+                onError={(event) => event.currentTarget.hasAttribute("src") && setFailed((current) => new Set(current).add(key))}
                 onTimeUpdate={(event) => {
                   const video = event.currentTarget;
                   if (!active) return;
@@ -203,10 +210,10 @@ export default function FilmReel({ films, language }: { films: AiFilm[]; languag
                   const total = item.episodes.reduce((sum, { seconds }) => sum + seconds, 0);
                   const before = item.episodes.reduce((sum, { number, seconds }) => (number < part.number ? sum + seconds : sum), 0);
                   barRef.current?.style.setProperty("--progress", String(Math.min(1, (before + video.currentTime) / total)));
-                  // Xem được 20% thì làm nóng tập kế tiếp của cùng phim.
-                  if (!video.duration || video.currentTime / video.duration < 0.2) return;
+                  // Sắp hết tập thì mở sẵn tập kế tiếp của cùng phim.
+                  if (!video.duration || video.duration - video.currentTime > 15) return;
                   const next = item.episodes.find(({ number }) => number > part.number);
-                  if (next) warmUp(videoKey(item.code, next.number));
+                  if (next) setSpare(videoKey(item.code, next.number));
                 }}
                 onEnded={() => {
                   const next = item.episodes.find(({ number }) => number > part.number);
@@ -247,8 +254,8 @@ export default function FilmReel({ films, language }: { films: AiFilm[]; languag
                 key={part.number}
                 type="button"
                 aria-pressed={part.number === episode}
-                onPointerEnter={() => warmUp(videoKey(film.code, part.number))}
-                onFocus={() => warmUp(videoKey(film.code, part.number))}
+                onPointerEnter={() => setSpare(videoKey(film.code, part.number))}
+                onFocus={() => setSpare(videoKey(film.code, part.number))}
                 onClick={() => {
                   pausedByUser.current = false;
                   setChosen((current) => ({ ...current, [film.code]: part.number }));
@@ -265,8 +272,8 @@ export default function FilmReel({ films, language }: { films: AiFilm[]; languag
                   type="button"
                   aria-pressed={index === filmIndex}
                   aria-label={language === "vi" ? item.title : item.titleEn}
-                  onPointerEnter={() => warmUp(videoKey(item.code, item.episodes[0].number))}
-                  onFocus={() => warmUp(videoKey(item.code, item.episodes[0].number))}
+                  onPointerEnter={() => setSpare(videoKey(item.code, item.episodes[0].number))}
+                  onFocus={() => setSpare(videoKey(item.code, item.episodes[0].number))}
                   onClick={() => goTo(index)}
                 >
                   <Image src={posterSrc(item.code)} alt="" width={160} height={200} sizes="(max-width: 760px) 24vw, 160px" />

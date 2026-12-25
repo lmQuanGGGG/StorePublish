@@ -111,7 +111,7 @@
 @media (prefers-reduced-motion: reduce) {
   .apps-pin { height: auto; overflow: visible; padding: 120px var(--page-x) 80px; transition: none; }
   .published-apps-head { position: static; margin-bottom: 40px; }
-  .apps-ring-stage { position: static; display: block; padding: 0; perspective: none; }
+  .apps-ring-stage { position: static; display: block; place-items: normal; padding: 0; perspective: none; }
   .apps-ring-offset, .apps-ring-tilt, .apps-ring { width: auto; height: auto; transform: none; }
   .apps-ring { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
   .apps-ring-item { position: static; min-height: 400px; transform: none; opacity: 1; }

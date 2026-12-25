@@ -7,6 +7,7 @@ import { sharpness } from "../../gl/kit";
 import { BAR, runScene } from "../../lower/scene";
 import { seg, smooth } from "../../stage/timeline";
 import type { NewFilm } from "../data";
+import { holdFilm } from "../hold";
 import { writeLetters } from "./letters";
 import { direct, HOLDS, layout, LONG, onScreen, PACE, REEL, STOPS } from "./reel";
 import { createRelief } from "./relief";
@@ -25,7 +26,7 @@ export default function NewFilms({ films, language }: { films: NewFilm[]; langua
   const rootRef = useRef<HTMLElement>(null);
   const reliefRef = useRef<ReturnType<typeof createRelief>>(null);
   const [near, setNear] = useState(false);
-  /** Phim đang nằm trên màn chiếu, và phim nào đã tới lúc tải sẵn. */
+  /** Phim đang nằm trên màn chiếu, và phim sắp tới lượt nên cần mở sẵn. Mỗi lúc chỉ mở một phim (xem hold.ts). */
   const [shown, setShown] = useState(-1);
   const [wanted, setWanted] = useState(-1);
   const t = (vi: string, en: string) => (language === "vi" ? vi : en);
@@ -46,7 +47,7 @@ export default function NewFilms({ films, language }: { films: NewFilm[]; langua
     let stop: (() => void) | null = null;
     const plain = () => {
       root.dataset.mode = "plain";
-      setWanted(HOLDS.length);
+      setWanted(-1);
       const screens = Array.from(root.querySelectorAll(".fresh-screen"));
       const seen = new IntersectionObserver((entries) => entries.forEach((entry) => {
         const index = screens.indexOf(entry.target);
@@ -113,7 +114,7 @@ export default function NewFilms({ films, language }: { films: NewFilm[]; langua
           <h3 id="fresh-title" className="films-title">{heading}</h3>
           <canvas className="fresh-canvas" aria-hidden="true" />
           {showing.map((film, index) => (
-            <Screen key={film.code} film={film} on={shown === index} warm={wanted >= index} language={language} />
+            <Screen key={film.code} film={film} on={shown === index} open={shown === index || wanted === index} language={language} />
           ))}
           <div className="fresh-rail" role="group" aria-label={t("Chọn phim", "Choose a film")}>
             {showing.map((film, index) => (
@@ -153,7 +154,7 @@ export default function NewFilms({ films, language }: { films: NewFilm[]; langua
 }
 
 /** Một màn chiếu: tự phát (tắt tiếng) khi phim nằm trước mặt, cuộn đi thì dừng, người xem bấm dừng thì thôi không tự phát lại. */
-function Screen({ film, on, warm, language }: { film: NewFilm; on: boolean; warm: boolean; language: Language }) {
+function Screen({ film, on, open, language }: { film: NewFilm; on: boolean; open: boolean; language: Language }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(true);
@@ -166,21 +167,22 @@ function Screen({ film, on, warm, language }: { film: NewFilm; on: boolean; warm
     const video = videoRef.current;
     onRef.current = on;
     if (!video) return;
-    if (on && !pausedByUser.current) void video.play().catch(() => setPlaying(false));
     if (!on) {
       pausedByUser.current = false;
       if (!video.paused) video.pause();
     }
-  }, [on]);
+    holdFilm(video, open);
+    if (on && !pausedByUser.current) void video.play().catch(() => setPlaying(false));
+  }, [on, open]);
 
   return (
     <figure className="fresh-screen">
       <div onPointerEnter={() => setHeld(true)} onPointerLeave={(event) => event.pointerType === "mouse" && setHeld(false)} onFocus={() => setHeld(true)}>
         <video
           ref={videoRef}
-          src={`${FOLDER}${film.film}.mp4`}
+          data-src={`${FOLDER}${film.film}.mp4`}
           poster={`${FOLDER}${film.film}.webp`}
-          preload={warm ? "auto" : "none"}
+          preload="auto"
           width={1280}
           height={720}
           playsInline
@@ -198,6 +200,7 @@ function Screen({ film, on, warm, language }: { film: NewFilm; on: boolean; warm
             setPlaying(false);
             if (onRef.current && !event.currentTarget.ended) pausedByUser.current = true;
           }}
+          onEmptied={() => setPlaying(false)}
           onVolumeChange={(event) => setMuted(event.currentTarget.muted)}
         />
         {playing && muted && (
@@ -239,9 +242,10 @@ function run(root: HTMLElement, relief: NonNullable<ReturnType<typeof createReli
       if (at > from - 150 && at < to + 60) void relief.load(shot);
       else if (at < from - 230 || at > to + 150) relief.drop(shot);
     }
-    const next = at > 560 ? 1 : at > 180 ? 0 : -1;
-    if (next > wanted) onWant((wanted = next));
-    const front = screens.findIndex((screen, index) => {
+    // Khung chiếu đã trôi hết khỏi màn hình thì phim dừng và được nhả ra.
+    const over = gone > LONG * PACE + 100, next = over ? -1 : at > 560 ? 1 : at > 180 ? 0 : -1;
+    if (next !== wanted) onWant((wanted = next));
+    const front = over ? -1 : screens.findIndex((screen, index) => {
       const show = onScreen(at, index);
       screen.style.opacity = show.toFixed(3);
       screen.toggleAttribute("data-on", show > 0);
@@ -284,11 +288,19 @@ function run(root: HTMLElement, relief: NonNullable<ReturnType<typeof createReli
     if (!entry.isIntersecting) for (const { shot } of REEL) relief.drop(shot);
   }, { rootMargin: "260% 0px" });
   away.observe(root);
+  // Bấm menu nhảy đi xa thì cảnh không kịp vẽ khung cuối, nên việc nhả phim còn được canh riêng ở đây.
+  const left = new IntersectionObserver(([entry]) => {
+    if (entry.isIntersecting) return;
+    if (wanted >= 0) onWant((wanted = -1));
+    if (shown >= 0) onShow((shown = -1));
+  }, { rootMargin: "10% 0px" });
+  left.observe(view.parentElement!);
   // Mấy cảnh đầu nạp luôn từ lúc còn xa, để cuộn nhanh tới nơi là đã có hình.
   for (const { shot, from } of REEL) if (from < 60) void relief.load(shot);
   return () => {
     scene.stop();
     away.disconnect();
+    left.disconnect();
     window.removeEventListener("pointermove", point);
     screens.forEach((screen) => {
       screen.removeAttribute("style");
@@ -296,5 +308,6 @@ function run(root: HTMLElement, relief: NonNullable<ReturnType<typeof createReli
     });
     cards.forEach((card) => card.removeAttribute("style"));
     onShow(-1);
+    onWant(-1);
   };
 }
