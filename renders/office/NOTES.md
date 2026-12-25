@@ -1,6 +1,6 @@
 # Văn phòng StorePublish: ghi chú
 
-**Trạng thái: đang làm.** Cảnh và khối đã chốt. Bộ dọc, hình mở màn, hình bù đã xong; đang dựng nốt bản cuối ngang 2240x1400 đè cùng tên. Hình nào đã có thì `ready: true` trong `out/views.json`.
+**Trạng thái: XONG.** Đủ 53 hình (17 ngang, 17 dọc, 2 mở màn, 17 hình bù), tất cả `ready: true` trong `out/views.json`. Không còn gì đang chạy.
 
 ## Cho phiên ghép trang
 - Đã làm ba góp ý (ánh trời +18%, ánh ấm ra bậc thềm, hai khung tranh cạnh logo) và xuất lại khối cùng lượt: 259.346 tam giác. Hãy tải lại `mesh.bin`, `scene.json`, `views.json`.
@@ -17,7 +17,9 @@
 - XONG o-00 và o-01, 1440x1800, 36 mẫu: 11 phút (596 và 634 giây).
 - XONG fill-00..14, 1280x800, 32 mẫu: 31 phút (181-258 giây một hình).
 - Quy tắc kính bên dưới đã thử trong `check.py` (hàm `crosses`, trọng số nhân 0,0001 khi hình nhìn qua kính thừa, và tiếp tục tìm hình xa hơn cho điểm đó): tường trái phòng họp ở p 0,79 sạch hẳn, điểm lệch quá 24/255 giảm từ 7,41% xuống 2,01%. Nên áp dụng trong trang.
-- Bản cuối ngang 2240x1400, 36 mẫu: d-00..05 và d-13..16 đã đẩy (67 phút, 700-952 giây một hình, chạy hai hình cùng lúc), đã xem từng hình. Đang chạy tiếp d-06..12; trong lúc chờ, 7 hình này là bản nhanh 1600x1000 và vẫn khớp khối.
+- XONG bản cuối ngang d-00..16, 2240x1400, 36 mẫu: 124 phút cả bộ (700-952 giây một hình, chạy hai hình cùng lúc). Đã xem từng hình. So với bản nhanh đã duyệt: không xê dịch điểm nào, độ sáng chênh dưới 2/255, chỉ khác trời sau cửa sổ trái, biển số "S2.05", chữ trên poster và độ nét.
+- THÊM fill-15 và fill-16 (góc rộng 118 độ), nằm sau fill-14 trong `views.json`: che mép khung dọc ở khung đầu tiên (p 0) và dải trần ở cửa phòng họp (p khoảng 0,76). Khung ngang gần như không cần hai hình này, nên bản máy tính có thể bỏ qua. `mesh.bin` và `scene.json` không đổi.
+- Hình ngang nay lớn hơn màn hình của nhiều máy: nên bật mipmap và lọc dị hướng cho ảnh chiếu, nếu không chữ nhỏ và gáy sách có thể lấp lánh khi cuộn.
 - Đính chính: chữ "digital" trên poster vẫn thiếu chữ "g" trong m-10..12 vừa đẩy (chưa sửa tận gốc). Nay đã sửa và đẩy lại m-10, m-11, m-12, chỉ thay mặt poster; hãy tải lại 3 tệp này. Khối không đổi. Đã kiểm 207 chữ của cả ba phông, không còn chữ nào hỏng.
 - Khi trộn hình: nếu đường từ mắt của một hình tới điểm đang vẽ đi xuyên một tấm `glass` mà đường từ máy quay của trang thì không, hãy giảm mạnh trọng số hình đó. Nếu không, tường trái phòng họp ở p khoảng 0,79 dính bóng mờ của cánh cửa kính (thấy rõ trong `preview/check-790.webp`). Hình bù số 14 chụp chỗ này không qua kính.
 - Hai phiên không nhắn trực tiếp được cho nhau từ phía này, nên mọi trả lời nằm ở mục này.
@@ -45,20 +47,35 @@ Logo SP lấy đúng nét đã đồ trong `renders/hero/scene.py`. Màn hình m
 - Đường máy quay giữa các mốc: nội suy PCHIP theo p, hàm `pose()` trong `scene.py`; các mốc ghi trong `views.json`.
 
 ## Tự kiểm
-`check.py mix` chiếu hình ngang (đợt nhanh) và hình bù lên khối đã xuất, tại 4 góc nằm giữa hai mốc, so với hình Cycles dựng thật ở đúng góc đó. Ảnh ghép `preview/check-*.webp`: trái là chiếu, giữa là thật, phải là sai khác nhân 4, hồng là chỗ hở.
+`check.py mix` chiếu hình ngang (bản cuối) và đủ 17 hình bù lên khối đã xuất, tại 4 góc nằm giữa hai mốc, so với hình Cycles dựng thật ở đúng góc đó. Ảnh ghép `preview/check-*.webp`: trái là chiếu, giữa là thật, phải là sai khác nhân 4, hồng là chỗ hở.
 
 | p | hở khi chưa có hình bù | hở hiện nay | lệch trung vị | lệch trung bình | điểm lệch quá 24/255 |
 |---|---|---|---|---|---|
-| 0,2425 | 1,11% | 0,40% | 1,36 | 5,17 | 3,96% |
-| 0,41 | 2,80% | 0,41% | 1,05 | 3,86 | 3,28% |
-| 0,575 | 3,46% | 0,19% | 1,13 | 2,59 | 1,08% |
-| 0,79 | 1,45% | 0,10% | 1,33 | 3,00 | 2,01% |
+| 0,2425 | 1,11% | 0,36% | 1,33 | 4,61 | 3,47% |
+| 0,41 | 2,80% | 0,41% | 1,02 | 4,04 | 3,60% |
+| 0,575 | 3,46% | 0,19% | 1,13 | 2,86 | 1,52% |
+| 0,79 | 1,45% | 0,09% | 1,42 | 3,40 | 2,26% |
 
-Khối và hình trùng nhau: sai khác nằm ở viền nét, ở cây và phố sau cửa sổ (d-03..05 bản nhanh còn trời cũ), ở mặt bóng nhìn từ góc khác. Các góc 0,2425; 0,41; 0,575 sẽ đo lại khi có bản cuối ngang.
+Khối và hình trùng nhau: sai khác nằm ở viền nét, ở cây và phố sau cửa sổ, ở mặt bóng nhìn từ góc khác. So với lúc đo bằng bản nhanh, góc 0,41 và 0,575 lệch thêm chút ở viền (3,28% lên 3,60%, 1,08% lên 1,52%): hình đối chứng chỉ 960x600 nên mềm hơn bản cuối; thu nhỏ hình cuối trước khi so chỉ kéo lại được một phần. Không có xê dịch.
 
 ## Chỗ hở
-Đo dọc đường máy quay, mỗi điểm thêm lệch ngang ±0,18 m, khung ngang và dọc, lưới 192x120. Chỉ có 34 hình chính: hở 1,8% (đo đủ 80 điểm). Có thêm 15 hình bù và 2 hình mở màn: hở 0,23%, chỗ nhiều nhất 1,01% (đo 20 trong 80 điểm, cách đều). Phần còn lại là khe lá cây và gầm bàn.
+Đo dọc đường máy quay, mỗi điểm thêm lệch ngang ±0,18 m, khung ngang và dọc, lưới 192x120. Chỉ có 34 hình chính: hở 1,8% (đo đủ 80 điểm). Có thêm 17 hình bù và 2 hình mở màn: hở 0,18%, chỗ nhiều nhất 0,98% (đo đủ 80 điểm). Lần đo 20 điểm trước đó đã bỏ sót mép khung dọc ở p 0 (tới 3,09% khi máy lệch ngang), nay đã che bằng fill-15. Phần còn lại là khe lá cây và gầm bàn.
 
 ## Thời gian
 Máy cloud 4 nhân, không có card đồ hoạ. Hình 960x600, 40 mẫu: 155-190 giây một hình khi chạy hai hình cùng lúc.
-Hình cuối giảm còn ngang 2240x1400, dọc 900x1738, 32-40 mẫu. Đợt nhanh 1600x1000, 32 mẫu: 340-480 giây một hình khi chạy hai hình cùng lúc, cả đợt 69 phút. Thời gian bản cuối sẽ ghi ở đây khi xong.
+Hình cuối giảm còn ngang 2240x1400, dọc 900x1738, 32-40 mẫu. Đợt nhanh 1600x1000, 32 mẫu: 340-480 giây một hình khi chạy hai hình cùng lúc, cả đợt 69 phút. 
+
+| Bộ | Cỡ | Mẫu | Thời gian cả bộ | Một hình |
+|---|---|---|---|---|
+| d-00..16 | 2240x1400 | 36 | 124 phút | 700-952 giây |
+| m-00..16 | 900x1738 | 36 | 62 phút | 307-485 giây |
+| o-00, o-01 | 1440x1800 | 36 | 11 phút | 596 và 634 giây |
+| fill-00..14 | 1280x800 | 32 | 31 phút | 181-258 giây |
+| fill-15, 16 | 1280x800 | 32 | 5 phút rưỡi | 204 và 319 giây |
+
+Tổng bản cuối khoảng 3 giờ 50 phút, cộng đợt nhanh 69 phút.
+
+## Chỗ chưa ưng
+- Phòng họp tối hơn khu làm việc một chút. Đã thử tăng đèn rồi rút lại để giữ đúng ánh sáng đã duyệt; muốn sáng hơn phải dựng lại các hình thấy phòng họp.
+- Mặt bóng (sàn, tivi, kính) đổi phản chiếu nhẹ khi chuyển từ hình này sang hình kế, vì phản chiếu nằm sẵn trong hình.
+- Khe lá cây còn hở li ti khi máy đi sát chậu cây.
