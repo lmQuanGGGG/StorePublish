@@ -44,22 +44,33 @@ export const sharpness = (width: number, height: number, most = 2, pixels = 3.4e
 
 /**
  * Máy vẽ không kịp thì bớt nét từng nấc. Bớt rồi mà nhịp vẫn thế (điện thoại đang tiết kiệm pin, máy bận việc khác) thì trả lại như cũ và thôi hẳn.
+ * Chạy êm được một lúc thì thử nâng lại một lần, phòng khi vừa rồi máy chỉ bận tạm.
  * Mỗi khung hình gọi hàm trả về một lần, kèm khoảng cách tới khung trước tính bằng giây.
  */
 export function pacer(apply: (share: number) => void) {
   const gaps: number[] = [];
-  let share = 1, before = 0, done = false;
+  let share = 1, before = 0, slow = 0, calm = 0, retried = false, done = false;
+  const set = (next: number) => apply((share = next));
   return (gap: number) => {
     if (done || gap > 0.2 || gaps.push(gap) < 24) return;
-    const usual = gaps.sort((a, b) => a - b)[12];
+    const usual = gaps.sort((a, b) => a - b)[12], late = usual > 0.024;
     gaps.length = 0;
     if (before && usual > before * 0.9) {
       done = true;
-      apply((share /= 0.7));
-    } else if (usual > 0.024 && share > 0.5) {
+      return set(share / 0.7);
+    }
+    before = 0;
+    slow = late ? slow + 1 : 0;
+    calm = late ? 0 : calm + 1;
+    if (share > 0.5 && slow > (retried ? 0 : 1)) {
+      done = retried;
       before = usual;
-      apply((share *= 0.7));
-    } else before = 0;
+      slow = 0;
+      set(share * 0.7);
+    } else if (share < 1 && calm > 9 && !retried) {
+      retried = true;
+      set(share / 0.7);
+    }
   };
 }
 

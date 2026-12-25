@@ -67,7 +67,7 @@ export async function createWalk({ canvas, sign: firstSign, tall, onAsset, onLos
   return {
     render(p, light, on, pointer) {
       const now = performance.now();
-      pace((now - drawn) / 1000);
+      if (on >= 1) pace((now - drawn) / 1000); // lúc mới mở trang máy còn bận nạp, chưa tính
       drawn = now;
       const settle = 1 - smooth(seg(p, [0.79, 0.91])), start = 1 - smooth(seg(p, SHOTS.frame));
       const at = axes.map((axis) => axis(p)), look = at.slice(3) as unknown as Vec3;
