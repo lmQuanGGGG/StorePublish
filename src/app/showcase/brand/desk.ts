@@ -41,14 +41,20 @@ function road<K extends { at: number }>(keys: readonly K[], start: Record<Exclud
 const pose = (keys: readonly Pose[]) => road(keys, { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, dir: 0, from: 9, cup: 0, curl: 0 });
 const shot = (keys: readonly Shot[]) => road(keys, { x: 0, z: 0, w: 10, h: 6, tilt: 1, side: 0, lean: 0, right: 0, up: 0, fx: 0, fz: 0, iris: 0.03 });
 
+/**
+ * Ba tờ nằm chồng lên nhau, cách nhau từng lớp giấy. Tờ dưới lúc nào cũng phải thấp hơn tờ trên, kể cả lúc đang bay và chỗ cong cao nhất:
+ * cao hơn một chút là bóng của nó in ngược lên mặt tờ trên. Vì vậy tờ trên nhấc lên trước, đáp xuống sau cùng.
+ */
+const LOW = 0.008, MID = 0.024, TOP = 0.042;
+
 /** Tờ giấy bay từ ngoài vào rồi đáp xuống: mép sau chạm bàn trước, mép trước xoè ra sau cùng. */
 const land = (from: number, to: number, start: Pose, end: Pose): Pose[] => {
   const at = (t: number) => mix(from, to, t), way = (name: keyof Pose, t: number) => mix(start[name] ?? 0, end[name] ?? 0, t), dir = start.dir ?? 0;
   return [
     { ...start, at: from, from: 9, curl: 0 },
     { at: at(0.42), x: way("x", 0.62), z: way("z", 0.62), y: mix(start.y ?? 0, 0, 0.55), yaw: way("yaw", 0.55), pitch: (start.pitch ?? 0) * 0.6, roll: (start.roll ?? 0) * 0.62, dir, cup: (start.cup ?? 0) * 0.8 },
-    { at: at(0.74), x: way("x", 0.93), z: way("z", 0.93), y: 0.16, yaw: way("yaw", 0.9), pitch: (start.pitch ?? 0) * 0.12, roll: (start.roll ?? 0) * 0.2, dir, cup: (start.cup ?? 0) * 0.42 },
-    { at: to, x: end.x, z: end.z, y: end.y, yaw: end.yaw, pitch: 0, roll: 0, dir, cup: 0.012 },
+    { at: at(0.74), x: way("x", 0.93), z: way("z", 0.93), y: Math.min(0.16, (start.y ?? 0) * 0.12 + (end.y ?? 0)), yaw: way("yaw", 0.9), pitch: (start.pitch ?? 0) * 0.12, roll: (start.roll ?? 0) * 0.2, dir, cup: (start.cup ?? 0) * 0.42 },
+    { at: to, x: end.x, z: end.z, y: end.y, yaw: end.yaw, pitch: 0, roll: 0, dir, cup: 0.003 },
   ];
 };
 
@@ -58,15 +64,15 @@ const CORNER = { dir: -0.62, from: 1.85, curl: 0.62 } as const;
 const wide = {
   papers: {
     "hy-garden-menu-a3": pose([
-      ...land(-6, 50, { at: 0, x: 9.6, y: 3.6, z: 4.4, yaw: -0.95, pitch: 0.3, roll: 0.42, dir: 0.35, cup: 0.4 }, { at: 0, x: 0, y: 0.034, z: 0.15, yaw: 0.07 }),
-      { at: 136, x: 0, y: 0.034, z: 0.15, yaw: 0.07, dir: -0.62, from: 9, cup: 0 }, { at: 168, x: 0.2, y: 0.55, z: 0.5, yaw: 0, pitch: 0.05, cup: 0.1 },
-      { at: 208, x: 0.42, y: 0.036, z: 0.86, yaw: -0.05, pitch: 0, cup: 0, ...CORNER },
+      ...land(-6, 50, { at: 0, x: 9.6, y: 3.6, z: 4.4, yaw: -0.95, pitch: 0.3, roll: 0.42, dir: 0.35, cup: 0.4 }, { at: 0, x: 0, y: TOP, z: 0.15, yaw: 0.07 }),
+      { at: 132, x: 0, y: TOP, z: 0.15, yaw: 0.07, dir: -0.62, from: 9, cup: 0 }, { at: 156, x: 0.18, y: 0.6, z: 0.46, yaw: 0.01, pitch: 0.05, cup: 0.1 },
+      { at: 178, x: 0.34, y: 0.48, z: 0.72, yaw: -0.03, pitch: 0.03, cup: 0.07 }, { at: 212, x: 0.42, y: TOP, z: 0.86, yaw: -0.05, pitch: 0, cup: 0, ...CORNER },
     ]),
-    "hy-garden-menu-gk": pose(land(132, 190, { at: 0, x: 8.6, y: 0.9, z: -3.6, yaw: -0.7, pitch: -0.12, roll: 0.2, dir: 0.2, cup: 0.2 }, { at: 0, x: 2.0, y: 0.01, z: -0.74, yaw: -0.13 })),
-    "hy-garden-menu-en": pose(land(126, 184, { at: 0, x: -8.4, y: 0.9, z: -3.4, yaw: 0.7, pitch: -0.1, roll: -0.2, dir: -0.25, cup: 0.2 }, { at: 0, x: -1.3, y: 0.022, z: -0.92, yaw: 0.1 })),
-    "tasting-menu-01": pose([{ at: 240, x: GAP, y: 0.034, z: 0, yaw: -0.05, dir: -0.62 }, { at: 362 }, { at: 386, x: GAP + 0.2, y: 0.5, z: 0.45, yaw: -0.03, pitch: 0.05, cup: 0.1 }, { at: 420, x: GAP + 0.42, y: 0.036, z: 0.86, yaw: -0.05, pitch: 0, cup: 0, ...CORNER }]),
-    "tasting-menu-02": pose([{ at: 240, x: GAP + 0.05, y: 0.022, z: 0.03, yaw: 0.03 }, { at: 356 }, { at: 382, x: GAP - 0.6, y: 0.12, z: -0.5, yaw: 0.07, dir: -0.3, cup: 0.07 }, { at: 408, x: GAP - 1.3, y: 0.022, z: -0.92, yaw: 0.1, cup: 0 }]),
-    "tasting-menu-03": pose([{ at: 240, x: GAP - 0.04, y: 0.01, z: -0.04, yaw: 0.015 }, { at: 360 }, { at: 388, x: GAP + 1.0, y: 0.1, z: -0.4, yaw: -0.08, dir: 0.3, cup: 0.07 }, { at: 414, x: GAP + 2.0, y: 0.01, z: -0.74, yaw: -0.13, cup: 0 }]),
+    "hy-garden-menu-gk": pose(land(134, 186, { at: 0, x: 8.6, y: 0.5, z: -3.6, yaw: -0.7, pitch: -0.05, roll: 0.09, dir: 0.2, cup: 0.08 }, { at: 0, x: 2.0, y: LOW, z: -0.74, yaw: -0.13 })),
+    "hy-garden-menu-en": pose(land(138, 194, { at: 0, x: -8.4, y: 0.6, z: -3.4, yaw: 0.7, pitch: -0.05, roll: -0.09, dir: -0.25, cup: 0.08 }, { at: 0, x: -1.3, y: MID, z: -0.92, yaw: 0.1 })),
+    "tasting-menu-01": pose([{ at: 240, x: GAP, y: TOP, z: 0, yaw: -0.05, dir: -0.62 }, { at: 352 }, { at: 374, x: GAP + 0.18, y: 0.56, z: 0.38, yaw: -0.03, pitch: 0.05, cup: 0.1 }, { at: 394, x: GAP + 0.34, y: 0.46, z: 0.7, yaw: -0.04, pitch: 0.03, cup: 0.07 }, { at: 424, x: GAP + 0.42, y: TOP, z: 0.86, yaw: -0.05, pitch: 0, cup: 0, ...CORNER }]),
+    "tasting-menu-02": pose([{ at: 240, x: GAP + 0.05, y: LOW, z: 0.03, yaw: 0.03 }, { at: 360 }, { at: 384, x: GAP - 0.6, y: 0.04, z: -0.5, yaw: 0.07, dir: -0.3, cup: 0.015 }, { at: 412, x: GAP - 1.3, y: LOW, z: -0.92, yaw: 0.1, cup: 0 }]),
+    "tasting-menu-03": pose([{ at: 240, x: GAP - 0.04, y: MID, z: -0.04, yaw: 0.015 }, { at: 358 }, { at: 386, x: GAP + 1.0, y: 0.13, z: -0.4, yaw: -0.08, dir: 0.3, cup: 0.03 }, { at: 418, x: GAP + 2.0, y: MID, z: -0.74, yaw: -0.13, cup: 0 }]),
   } satisfies Record<SheetName, (at: number) => ReturnType<ReturnType<typeof pose>>>,
   camera: shot([
     { at: -100, x: 0, z: -0.1, w: 11.5, h: 6.4, tilt: 0.86, side: -0.34, lean: -0.03, fx: 0, fz: 0, iris: 0.03 },
@@ -95,15 +101,15 @@ const tall = {
   papers: {
     ...wide.papers,
     "hy-garden-menu-a3": pose([
-      ...land(-6, 50, { at: 0, x: 6.6, y: 3.2, z: 5, yaw: -0.95, pitch: 0.3, roll: 0.42, dir: 0.35, cup: 0.4 }, { at: 0, x: 0, y: 0.034, z: 0.15, yaw: 0.07 }),
-      { at: 136, x: 0, y: 0.034, z: 0.15, yaw: 0.07, dir: -0.62, from: 9, cup: 0 }, { at: 168, x: 0.1, y: 0.5, z: 0.1, yaw: 0, pitch: 0.05, cup: 0.1 },
-      { at: 208, x: 0.1, y: 0.036, z: 0.1, yaw: -0.05, pitch: 0, cup: 0, ...CORNER },
+      ...land(-6, 50, { at: 0, x: 6.6, y: 3.2, z: 5, yaw: -0.95, pitch: 0.3, roll: 0.42, dir: 0.35, cup: 0.4 }, { at: 0, x: 0, y: TOP, z: 0.15, yaw: 0.07 }),
+      { at: 132, x: 0, y: TOP, z: 0.15, yaw: 0.07, dir: -0.62, from: 9, cup: 0 }, { at: 156, x: 0.08, y: 0.6, z: 0.12, yaw: 0.01, pitch: 0.05, cup: 0.1 },
+      { at: 178, x: 0.1, y: 0.48, z: 0.1, yaw: -0.03, pitch: 0.03, cup: 0.07 }, { at: 212, x: 0.1, y: TOP, z: 0.1, yaw: -0.05, pitch: 0, cup: 0, ...CORNER },
     ]),
-    "hy-garden-menu-gk": pose(land(132, 190, { at: 0, x: 6.2, y: 0.9, z: 4.4, yaw: -0.7, pitch: -0.12, roll: 0.2, dir: 0.2, cup: 0.2 }, { at: 0, x: 0.02, y: 0.01, z: 1.9, yaw: 0.06 })),
-    "hy-garden-menu-en": pose(land(126, 184, { at: 0, x: -6.2, y: 0.9, z: -4.4, yaw: 0.7, pitch: -0.1, roll: -0.2, dir: -0.25, cup: 0.2 }, { at: 0, x: -0.08, y: 0.022, z: -1.75, yaw: 0.045 })),
-    "tasting-menu-01": pose([{ at: 240, x: GAP, y: 0.034, z: 0, yaw: -0.05, dir: -0.62 }, { at: 362 }, { at: 386, x: GAP + 0.1, y: 0.5, z: 0.1, yaw: -0.03, pitch: 0.05, cup: 0.1 }, { at: 420, x: GAP + 0.1, y: 0.036, z: 0.1, yaw: -0.05, pitch: 0, cup: 0, ...CORNER }]),
-    "tasting-menu-02": pose([{ at: 240, x: GAP + 0.05, y: 0.022, z: 0.03, yaw: 0.03 }, { at: 356 }, { at: 382, x: GAP, y: 0.12, z: -1.1, yaw: 0.05, dir: 1.4, cup: 0.07 }, { at: 408, x: GAP - 0.08, y: 0.022, z: -1.75, yaw: 0.045, cup: 0 }]),
-    "tasting-menu-03": pose([{ at: 240, x: GAP - 0.04, y: 0.01, z: -0.04, yaw: 0.015 }, { at: 360 }, { at: 388, x: GAP, y: 0.1, z: 1.2, yaw: 0.05, dir: 1.4, cup: 0.07 }, { at: 414, x: GAP + 0.02, y: 0.01, z: 1.9, yaw: 0.06, cup: 0 }]),
+    "hy-garden-menu-gk": pose(land(134, 186, { at: 0, x: 6.2, y: 0.5, z: 4.4, yaw: -0.7, pitch: -0.05, roll: 0.09, dir: 0.2, cup: 0.08 }, { at: 0, x: 0.02, y: LOW, z: 1.9, yaw: 0.06 })),
+    "hy-garden-menu-en": pose(land(138, 194, { at: 0, x: -6.2, y: 0.6, z: -4.4, yaw: 0.7, pitch: -0.05, roll: -0.09, dir: -0.25, cup: 0.08 }, { at: 0, x: -0.08, y: MID, z: -1.75, yaw: 0.045 })),
+    "tasting-menu-01": pose([{ at: 240, x: GAP, y: TOP, z: 0, yaw: -0.05, dir: -0.62 }, { at: 352 }, { at: 374, x: GAP + 0.08, y: 0.56, z: 0.08, yaw: -0.03, pitch: 0.05, cup: 0.1 }, { at: 394, x: GAP + 0.1, y: 0.46, z: 0.1, yaw: -0.04, pitch: 0.03, cup: 0.07 }, { at: 424, x: GAP + 0.1, y: TOP, z: 0.1, yaw: -0.05, pitch: 0, cup: 0, ...CORNER }]),
+    "tasting-menu-02": pose([{ at: 240, x: GAP + 0.05, y: LOW, z: 0.03, yaw: 0.03 }, { at: 360 }, { at: 384, x: GAP, y: 0.04, z: -1.1, yaw: 0.05, dir: 1.4, cup: 0.015 }, { at: 412, x: GAP - 0.08, y: LOW, z: -1.75, yaw: 0.045, cup: 0 }]),
+    "tasting-menu-03": pose([{ at: 240, x: GAP - 0.04, y: MID, z: -0.04, yaw: 0.015 }, { at: 358 }, { at: 386, x: GAP, y: 0.13, z: 1.2, yaw: 0.05, dir: 1.4, cup: 0.03 }, { at: 418, x: GAP + 0.02, y: MID, z: 1.9, yaw: 0.06, cup: 0 }]),
   },
   camera: shot([
     { at: -100, x: 0, z: 0, w: 5.6, h: 8.4, tilt: 0.86, side: -0.3, lean: -0.03, fx: 0, fz: 0, iris: 0.03 },
@@ -126,9 +132,11 @@ const tall = {
   inks: { x: 1.28, z: 4.3, long: 1.3, open: 0.26, from: [3.4, -0.6] },
 } satisfies typeof wide;
 
-const LIFT = 0.2;
+/** Tờ nằm trên cùng của mỗi bộ. */
+const LEAD: readonly SheetName[] = ["hy-garden-menu-a3", "tasting-menu-01"];
+const LIFT = 0.2, PULL = 0.34;
 
-/** Bàn trông thế nào ở mốc `at`; `sway` là độ lắc của máy theo con trỏ, `lifted` là tờ nào đang được nhấc lên bao nhiêu. */
+/** Bàn trông thế nào ở mốc `at`; `sway` là độ lắc của máy theo con trỏ, `lifted` là tờ nào đang được nhấc lên (tờ nằm dưới thì được kéo ra) bao nhiêu. */
 export function direct(at: number, upright: boolean, time: number, sway: readonly [number, number], lifted: (name: SheetName) => number): Desk {
   const plan = upright ? tall : wide, c = plan.camera(at);
   const look: Look = {
@@ -144,9 +152,10 @@ export function direct(at: number, upright: boolean, time: number, sway: readonl
       turn: [angle + out * 0.9, out * 0.7, out * -0.4], bend: [0.6, 9, out * 0.3, 0],
     }];
   }));
-  const papers = SHEETS.filter(({ set }) => (set ? at > 214 : at < 380)).map(({ name }): Paper => {
-    const p = plan.papers[name](at), up = lifted(name);
-    return { name, size: A3, at: [p.x, p.y + up * LIFT, p.z], turn: [p.yaw, p.pitch + up * 0.03, p.roll], bend: [p.dir, p.from, p.cup + up * 0.02, p.curl] };
+  const papers = SHEETS.filter(({ name, set }) => (set ? at > 214 : at < 380 && (name === LEAD[0] || at > 130))).map(({ name, set }): Paper => {
+    const p = plan.papers[name](at), on = lifted(name), lead = plan.papers[LEAD[set]](at), x = p.x - lead.x, z = p.z - lead.z;
+    const under = name !== LEAD[set], up = under ? 0 : on, out = under ? (on * PULL) / Math.max(0.5, Math.hypot(x, z)) : 0;
+    return { name, size: A3, at: [p.x + x * out, p.y + up * LIFT, p.z + z * out], turn: [p.yaw, p.pitch + up * 0.03, p.roll], bend: [p.dir, p.from, p.cup + up * 0.02, p.curl] };
   });
   const seen = (paper: Paper) => Math.abs(paper.at[0] - c.x) < c.w * 1.2 + 4;
   // Ở phía Tasting, tờ 01 nằm trên cùng; hai tờ kia trượt ra từ bên dưới.

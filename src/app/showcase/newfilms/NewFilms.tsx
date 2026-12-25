@@ -44,7 +44,8 @@ export default function NewFilms({ films, language }: { films: NewFilm[]; langua
     const root = rootRef.current;
     if (!root || !near) return;
     const staged = window.matchMedia(STAGED);
-    let stop: (() => void) | null = null;
+    // Mất bộ vẽ rồi thì ở lại bản đứng yên: canvas ấy không vẽ lại được nữa.
+    let stop: (() => void) | null = null, lost = false;
     const plain = () => {
       root.dataset.mode = "plain";
       setWanted(-1);
@@ -59,9 +60,10 @@ export default function NewFilms({ films, language }: { films: NewFilm[]; langua
     const begin = () => {
       stop?.();
       stop = null;
-      if (!staged.matches) return plain();
+      if (!staged.matches || lost) return plain();
       root.dataset.mode = "live";
       reliefRef.current ??= createRelief(root.querySelector("canvas")!, window.innerWidth <= 760, () => {
+        lost = true;
         stop?.();
         plain();
       });

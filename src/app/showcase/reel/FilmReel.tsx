@@ -77,7 +77,8 @@ export default function FilmReel({ films, language }: { films: AiFilm[]; languag
     const root = rootRef.current;
     if (!root || !near) return;
     const staged = window.matchMedia(STAGED);
-    let stop: (() => void) | null = null, gone = false;
+    // Mất bộ vẽ rồi thì ở lại bản đứng yên: canvas ấy không vẽ lại được nữa.
+    let stop: (() => void) | null = null, gone = false, lost = false;
     const show = (on: boolean) => {
       onScreenRef.current = on;
       setOnScreen(on);
@@ -92,10 +93,11 @@ export default function FilmReel({ films, language }: { films: AiFilm[]; languag
     const begin = async () => {
       stop?.();
       stop = null;
-      if (!staged.matches) return plain();
+      if (!staged.matches || lost) return plain();
       root.dataset.mode = "live";
       const canvas = root.querySelector("canvas")!, small = window.innerWidth <= 760;
       const strip = stripRef.current ?? createStrip(canvas, () => {
+        lost = true;
         stop?.();
         plain();
       });

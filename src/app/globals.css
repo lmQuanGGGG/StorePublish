@@ -106,8 +106,10 @@
   unicode-range: U+0-20AA, U+20AC-FFFF;
 }
 
-/* Cuộn mượt của trình duyệt chỉ dùng khi Lenis không chạy (ví dụ máy bật giảm chuyển động). */
-html:not(.lenis) { scroll-behavior: smooth; }
+/* Cuộn mượt của trình duyệt chỉ dùng khi Lenis không chạy; máy bật giảm chuyển động thì nhảy thẳng tới nơi. */
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.lenis) { scroll-behavior: smooth; }
+}
 
 /* Tiêu đề cùng kiểu với biển chữ đèn: rộng 115%, nét 700, chữ sát nhau. --khit cho tiêu đề lớn, --khit-nho cho tiêu đề nhỏ. */
 :root { --khit: -.03em; --khit-nho: -.02em; }

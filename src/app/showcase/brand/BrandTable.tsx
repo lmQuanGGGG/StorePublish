@@ -42,17 +42,21 @@ export default function BrandTable({ brands, language }: { brands: BrandWork[]; 
     const root = rootRef.current;
     if (!root || !near) return;
     const staged = window.matchMedia(STAGED);
-    let stop: (() => void) | null = null;
+    // Mất bộ vẽ rồi thì ở lại bản đứng yên: canvas ấy không vẽ lại được nữa.
+    let stop: (() => void) | null = null, lost = false;
     const plain = () => {
       stop?.();
       stop = null;
       root.dataset.mode = "plain";
     };
     const begin = () => {
-      if (!staged.matches) return plain();
+      if (!staged.matches || lost) return plain();
       stop?.();
       root.dataset.mode = "live";
-      pressRef.current ??= createPress(root.querySelector("canvas")!, window.innerWidth <= 760, plain);
+      pressRef.current ??= createPress(root.querySelector("canvas")!, window.innerWidth <= 760, () => {
+        lost = true;
+        plain();
+      });
       if (!pressRef.current) return plain();
       for (const { name } of SHEETS) pressRef.current.load(name, false);
       stop = run(root, pressRef.current, pointed);
