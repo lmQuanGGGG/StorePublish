@@ -7,7 +7,7 @@ import { sharpness } from "../../gl/kit";
 import { BAR, runScene } from "../../lower/scene";
 import { seg, smooth } from "../../stage/timeline";
 import type { NewFilm } from "../data";
-import { holdFilm } from "../hold";
+import { holdFilm, useTouched } from "../hold";
 import { writeLetters } from "./letters";
 import { direct, HOLDS, layout, LONG, onScreen, PACE, REEL, STOPS } from "./reel";
 import { createRelief } from "./relief";
@@ -160,8 +160,7 @@ function Screen({ film, on, open, language }: { film: NewFilm; on: boolean; open
   const videoRef = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(true);
-  /** Thanh điều khiển của trình duyệt chỉ hiện khi người xem rê chuột, chạm hoặc dừng phim. */
-  const [held, setHeld] = useState(false);
+  const [touched, hands] = useTouched(film.code);
   const pausedByUser = useRef(false), onRef = useRef(on);
   const t = (vi: string, en: string) => (language === "vi" ? vi : en), title = localize(film.title, language);
 
@@ -179,7 +178,7 @@ function Screen({ film, on, open, language }: { film: NewFilm; on: boolean; open
 
   return (
     <figure className="fresh-screen">
-      <div onPointerEnter={() => setHeld(true)} onPointerLeave={(event) => event.pointerType === "mouse" && setHeld(false)} onFocus={() => setHeld(true)}>
+      <div {...hands}>
         <video
           ref={videoRef}
           data-src={`${FOLDER}${film.film}.mp4`}
@@ -189,7 +188,8 @@ function Screen({ film, on, open, language }: { film: NewFilm; on: boolean; open
           height={720}
           playsInline
           muted={muted}
-          controls={held || !playing}
+          controls={touched || !playing}
+          tabIndex={0}
           aria-label={title}
           onLoadedData={(event) => {
             event.currentTarget.dataset.ready = "";

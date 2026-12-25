@@ -1,3 +1,5 @@
+import { useState, type PointerEvent } from "react";
+
 /**
  * Mở hoặc nhả một phim. Địa chỉ phim nằm ở `data-src`; thẻ <video> chỉ có `src` trong lúc được mở.
  *
@@ -19,4 +21,20 @@ export function holdFilm(video: HTMLVideoElement, open: boolean) {
   delete video.dataset.ready;
   video.removeAttribute("src");
   video.load();
+}
+
+/**
+ * Người xem có đang động vào phim này không: rê chuột trên phim, chạm, hoặc tới bằng bàn phím. Thanh điều khiển của trình duyệt chỉ hiện lúc đó.
+ * Trang cuộn làm phim trôi vào dưới con trỏ, hay vuốt ngang qua phim thì không tính, nên phim vừa dừng lại không bị thanh điều khiển che.
+ */
+export function useTouched(film: string) {
+  const [touched, setTouched] = useState("");
+  const touch = () => setTouched(film);
+  const hands = {
+    onPointerMove: (event: PointerEvent) => event.pointerType === "mouse" && touch(),
+    onPointerLeave: (event: PointerEvent) => event.pointerType === "mouse" && setTouched(""),
+    onClick: touch,
+    onFocus: touch,
+  };
+  return [touched === film, hands] as const;
 }

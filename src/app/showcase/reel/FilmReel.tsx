@@ -7,7 +7,7 @@ import { sharpness } from "../../gl/kit";
 import { BAR, runScene } from "../../lower/scene";
 import { seg, smooth } from "../../stage/timeline";
 import type { AiFilm } from "../data";
-import { holdFilm } from "../hold";
+import { holdFilm, useTouched } from "../hold";
 import { CODES, direct, layRoll, LONG, stopAt } from "./roll";
 import { createStrip, type Strip } from "./strip";
 import "./reel.css";
@@ -58,6 +58,7 @@ export default function FilmReel({ films, language }: { films: AiFilm[]; languag
   const t = (vi: string, en: string) => (language === "vi" ? vi : en);
 
   const film = films[filmIndex], episode = chosen[film.code] ?? film.episodes[0].number, activeKey = videoKey(film.code, episode);
+  const [touched, hands] = useTouched(activeKey);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -167,7 +168,7 @@ export default function FilmReel({ films, language }: { films: AiFilm[]; languag
     <div ref={rootRef} className="reel" data-mode="live" style={{ "--long": LONG } as CSSProperties}>
       <div className="reel-view">
         <canvas className="reel-canvas" aria-hidden="true" />
-        <div className="reel-screen" data-shape={film.orientation}>
+        <div className="reel-screen" data-shape={film.orientation} {...hands}>
           {near && films.flatMap((item) => item.episodes.map((part) => {
             const key = videoKey(item.code, part.number), active = key === activeKey;
             return (
@@ -184,7 +185,7 @@ export default function FilmReel({ films, language }: { films: AiFilm[]; languag
                 preload="auto"
                 playsInline
                 muted={muted}
-                controls={active && !failed.has(key)}
+                controls={active && touched && !failed.has(key)}
                 aria-label={`${language === "vi" ? item.title : item.titleEn} - ${t("tập", "episode")} ${part.number}`}
                 aria-hidden={!active}
                 tabIndex={active ? 0 : -1}
