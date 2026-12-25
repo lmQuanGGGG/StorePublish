@@ -42,6 +42,27 @@ export async function picture(src: string, shared = false): Promise<HTMLImageEle
 /** Độ nét vẽ: màn hình càng nhiều điểm ảnh càng nét, nhưng có trần để máy yếu không phải vẽ quá nhiều. */
 export const sharpness = (width: number, height: number, most = 2, pixels = 3.4e6) => Math.min(window.devicePixelRatio || 1, most, Math.sqrt(pixels / Math.max(1, width * height)));
 
+/**
+ * Máy vẽ không kịp thì bớt nét từng nấc. Bớt rồi mà nhịp vẫn thế (điện thoại đang tiết kiệm pin, máy bận việc khác) thì trả lại như cũ và thôi hẳn.
+ * Mỗi khung hình gọi hàm trả về một lần, kèm khoảng cách tới khung trước tính bằng giây.
+ */
+export function pacer(apply: (share: number) => void) {
+  const gaps: number[] = [];
+  let share = 1, before = 0, done = false;
+  return (gap: number) => {
+    if (done || gap > 0.2 || gaps.push(gap) < 24) return;
+    const usual = gaps.sort((a, b) => a - b)[12];
+    gaps.length = 0;
+    if (before && usual > before * 0.9) {
+      done = true;
+      apply((share /= 0.7));
+    } else if (usual > 0.024 && share > 0.5) {
+      before = usual;
+      apply((share *= 0.7));
+    } else before = 0;
+  };
+}
+
 /** Báo khi máy thu hồi WebGL (thiếu bộ nhớ, đổi card đồ hoạ); trả về hàm gỡ và trả lại bộ nhớ. */
 export function guard(gl: WebGL2RenderingContext, onLost: () => void) {
   const canvas = gl.canvas as HTMLCanvasElement;

@@ -1,4 +1,4 @@
-import { guard, sharpness } from "../gl/kit";
+import { guard, pacer, sharpness } from "../gl/kit";
 import { times, type Vec3 } from "../gl/space";
 import { aspectOf, createOffice, focalOf, gaze, lens, type Lens, type ShotSet } from "./office";
 import data from "./office.json";
@@ -47,6 +47,18 @@ export async function createWalk({ canvas, sign: firstSign, tall, onAsset, onLos
   };
   let axes = route();
 
+  let share = 1, drawn = 0;
+  const spread = () => {
+    const ratio = sharpness(width, height, 2, 3.6e6) * share;
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+  };
+  const pace = pacer((next) => {
+    share = next;
+    spread();
+  });
+
   const legOf = (p: number) => {
     const i = KEYS.findLastIndex((key) => key <= p);
     return i >= KEYS.length - 1 ? KEYS.length - 1 : i + (p - KEYS[i]) / (KEYS[i + 1] - KEYS[i]);
@@ -54,6 +66,9 @@ export async function createWalk({ canvas, sign: firstSign, tall, onAsset, onLos
 
   return {
     render(p, light, on, pointer) {
+      const now = performance.now();
+      pace((now - drawn) / 1000);
+      drawn = now;
       const settle = 1 - smooth(seg(p, [0.79, 0.91])), start = 1 - smooth(seg(p, SHOTS.frame));
       const at = axes.map((axis) => axis(p)), look = at.slice(3) as unknown as Vec3;
       const flat = Math.hypot(look[0] - at[0], look[1] - at[1]) || 1, side = pointer.x * 0.16 * settle;
@@ -77,10 +92,7 @@ export async function createWalk({ canvas, sign: firstSign, tall, onAsset, onLos
       height = h;
       set = upright ? "m" : "d";
       opening = { focal: focalOf(upright ? "o" : "d") * first.width, x: first.x, y: first.y };
-      const ratio = sharpness(w, h, 2, 3.6e6);
-      canvas.width = Math.round(w * ratio);
-      canvas.height = Math.round(h * ratio);
-      gl.viewport(0, 0, canvas.width, canvas.height);
+      spread();
       // Hình phủ kín khung nhìn, dư một chút để rê chuột không hở mép.
       usual = { focal: focalOf(set) * Math.max(w, h * aspectOf(set)) * 1.03, x: w / 2, y: h / 2 };
       near = Math.min(((tvLeft - tvRight) * usual.focal) / w, ((tvHigh - tvLow) * usual.focal) / h) * 0.94;

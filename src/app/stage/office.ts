@@ -33,6 +33,8 @@ const KINDS = { static: 0, glass: 1, left: 2, right: 3, tv: 4, sky: 5 } as const
 const MAIN = 2, LAYERS = 6;
 /** Hình phụ chỉ được nói nhỏ chừng này, đủ để lấp chỗ trống mà không lấn hai hình chính. */
 const HUSH = 0.0006;
+/** Thấy điểm này nhưng sát ngay mép vật che: chỉ dùng khi không hình nào, kể cả hình bù, nhìn được rõ. */
+const FAINT = 0.00005;
 
 const VERTEX = `#version 300 es
 layout(location = 0) in vec3 aAt;
@@ -69,30 +71,48 @@ const sample = (k: number) => `  {
     vec4 c = uShot[${k}] * vec4(vAt, 1.0);
     vec2 uv = c.xy / c.w * 0.5 + 0.5, side = min(uv, 1.0 - uv);
     ${k < MAIN ? "vec2 dx = dFdx(uv) * 0.75, dy = dFdy(uv) * 0.75;" : ""}
-    float inside = smoothstep(0.0, 0.02, min(side.x, side.y));
+    float edge = min(side.x, side.y), inside = smoothstep(0.0, 0.02, edge);
     if (uShare[${k}] > 0.0 && c.w > 0.06 && inside > 0.0) {
       float z = level(c.w), seen = textureLod(uDeep${k}, vec3(uv, z), 0.0), clear = seen;
       ${[[1.7, 0.6], [-1.7, -0.6], [-0.6, 1.7], [0.6, -1.7]].map(([x, y]) => `clear = min(clear, textureLod(uDeep${k}, vec3(uv + uGrain[${k}] * vec2(${x.toFixed(1)}, ${y.toFixed(1)}), z), 0.0));`).join("\n      ")}
-      float w = uShare[${k}] * inside * (seen * 0.004 + clear);
-      sum += ${k < MAIN ? `textureGrad(uPhoto${k}, uv, dx, dy)` : `textureLod(uPhoto${k}, uv, 0.5)`}.rgb * w;
+      int by = uPanes ? pane(uFrom[${k}]) : mine;
+      bool alike = by == mine;
+      float w = uShare[${k}] * inside * (step(0.99, seen) * ${FAINT.toFixed(6)} + clear)${k < MAIN ? " * (alike ? 1.0 : 0.0001)" : ` * sharp(uFrom[${k}]) * (alike ? 1.0 : 0.02)`};
+      ${k < MAIN ? "if (alike && clear > 0.02) sure = max(sure, smoothstep(0.0, 0.07, edge));" : "met = max(met, inside * clear);"}
+      sum += ${k < MAIN ? `textureGrad(uPhoto${k}, uv, dx, dy)` : `textureLod(uPhoto${k}, uv, 0.5)`}.rgb * w${k < MAIN ? "" : " * shade(mine) / shade(by)"};
       weight += w;
     }
   }`;
 
-/** Chỗ không hình nào thấy (khe sau lưng ghế): mượn màu của cùng mặt phẳng ở quanh đó. */
-const borrow = (k: number) => `    if (uShare[${k}] > 0.0) {
-      vec4 c = uShot[${k}] * vec4(vAt, 1.0);
-      vec2 uv = c.xy / c.w * 0.5 + 0.5;
-      float z = level(c.w), z2 = beyond(c.w);
-      if (c.w > 0.06) for (int ring = 1; ring < 5; ring++) for (int i = 0; i < 10; i++) {
-        float a = (float(i) + turn + 0.37 * float(ring)) * 0.6283, r = 0.011 * float(ring * ring);
-        vec2 to = clamp(uv + vec2(cos(a), sin(a) * 1.6) * r, 0.004, 0.996);
-        float same = 1.0 - textureLod(uDeep${k}, vec3(to, z2), 0.0);
-        float w = textureLod(uDeep${k}, vec3(to, z), 0.0) * (0.02 + same) / float(ring * ring) * uShare[${k}];
-        sum += textureLod(uPhoto${k}, to, 2.0 + 0.9 * float(ring)).rgb * w;
-        weight += w;
-      }
-    }`;
+/** Chỗ không hình nào thấy (khe sau lưng ghế, sau tán lá): mượn màu quanh đó, trên đúng mặt tường, mặt sàn, mặt tủ ấy. */
+const borrow = (k: number) => `          if (uShare[${k}] > 0.0) {
+            vec4 c = uShot[${k}] * vec4(to, 1.0);
+            vec2 uv = c.xy / c.w * 0.5 + 0.5, side = min(uv, 1.0 - uv), wide = vec2(blur, -blur) / vec2(textureSize(uPhoto${k}, 0));
+            if (c.w > 0.06 && min(side.x, side.y) > 0.004) {
+              float z = level(c.w), open = textureLod(uDeep${k}, vec3(uv, z), 0.0), same = 1.0 - textureLod(uDeep${k}, vec3(uv, beyond(c.w)), 0.0);
+              float clean = min(textureLod(uDeep${k}, vec3(uv + wide, z), 0.0), textureLod(uDeep${k}, vec3(uv - wide, z), 0.0));
+              float w = open * (0.0005 + same * (0.03 + clean)) * ${k < MAIN ? `uShare[${k}]` : "0.1"} * more / (reach * reach);
+              sum += textureLod(uPhoto${k}, uv, log2(blur) + 1.0).rgb * w;
+              weight += w;
+            }
+          }`;
+
+const inFrame = (k: number) => `      {
+        vec4 c = uShot[${k}] * vec4(vAt, 1.0);
+        vec2 uv = c.xy / c.w * 0.5 + 0.5;
+        if (c.w > 0.06 && distance(uv, clamp(uv, 0.0, 1.0)) < 0.06) framed = true;
+      }`;
+
+/** Quanh đó cũng khuất hết, hoặc nằm ngoài khung của mọi hình (sát chân màn hình dọc): lấy màu ngay phía trên. Ngoài phố thì lấy luôn màu tán lá, khung kính đang che nó. */
+const above = (k: number) => `          {
+            vec4 c = uShot[${k}] * vec4(vAt + vec3(0.0, 0.0, up * indoor), 1.0);
+            vec2 uv = clamp(c.xy / c.w * 0.5 + 0.5, 0.004, 0.996);
+            if (c.w > 0.06) {
+              float w = (textureLod(uDeep${k}, vec3(uv, level(c.w)), 0.0) + 0.0001) * uShare[${k}] / (up * up);
+              sum += textureLod(uPhoto${k}, uv, 5.0).rgb * w;
+              weight += w;
+            }
+          }`;
 
 const FRAGMENT = `#version 300 es
 precision highp float;
@@ -102,6 +122,9 @@ ${each((k) => `uniform sampler2D uPhoto${k}; uniform sampler2DShadow uDeep${k};`
 uniform mat4 uShot[${LAYERS}];
 uniform float uShare[${LAYERS}];
 uniform vec2 uGrain[${LAYERS}]; // một điểm của bản đồ chiều sâu
+uniform vec3 uFrom[${LAYERS}]; // máy đứng ở đâu lúc chụp hình đó
+uniform vec3 uEye;
+uniform bool uPanes;     // quanh đây có vách kính
 uniform vec3 uTone[3];   // màu trung bình của món đồ: chân, giữa, ngọn
 uniform vec2 uSpan;      // món đồ cao từ đâu, bao nhiêu mét; 0 = tường, sàn
 uniform float uLamps, uPage;
@@ -115,10 +138,30 @@ out vec4 color;
 ${DEEP}
 // Lùi điểm đang xét về phía máy một chút để mặt phẳng không tự che chính nó.
 float level(float far) { return (A + B / (far * 0.994 - 0.012)) * 0.5 + 0.5; }
-float beyond(float far) { return (A + B / (far * 1.05 + 0.05)) * 0.5 + 0.5; }
+float beyond(float far) { return (A + B / (far * 1.015 + 0.03)) * 0.5 + 0.5; }
 
-vec3 sum = vec3(0.0);
-float weight = 0.0;
+vec3 sum = vec3(0.0), n;
+float weight = 0.0, sure = 0.0, met = 0.0;
+int mine = 0;
+
+// Hình bù chụp từ xa hoặc nhìn xiên sát mặt sàn thì vừa mờ vừa loá: so độ nét của nó với độ nét đang cần, càng kém càng phải nhường.
+float sharp(vec3 from) {
+  vec3 a = from - vAt, b = uEye - vAt;
+  float has = abs(dot(n, a)) / pow(dot(a, a), 1.5), need = abs(dot(n, b)) / pow(dot(b, b), 1.5), r = clamp(has / max(need, 0.00001), 0.05, 1.0);
+  return r * r;
+}
+
+// Từ \`p\` nhìn tới điểm này có phải qua kính không: 1 mặt tiền, 2 vách phòng họp (đều chừa lối vào), 3 cánh cửa mở sẵn của phòng họp, 0 là không qua gì.
+int pane(vec3 p) {
+  vec3 d = vAt - p, t = (vec3(10.44, 6.88, 0.036) - p.xyy) / d.xyy;
+  vec2 a = p.yz + d.yz * t.x, b = p.xz + d.xz * t.y, c = p.xz + d.xz * t.z;
+  if (t.y > 0.0 && t.y < 1.0 && b.x > 10.58 && b.x < 11.68 && b.y > 0.07 && b.y < 2.32) return 3;
+  if (t.x > 0.0 && t.x < 1.0 && a.x > 4.0 && a.x < 7.9 && a.y > 0.05 && a.y < 2.95 && !(a.x > 5.57 && a.x < 6.83 && a.y < 2.42)) return 2;
+  if (t.z > 0.0 && t.z < 1.0 && c.x > -6.2 && c.x < 3.2 && c.y > 0.07 && c.y < 2.58 && abs(c.x) > 0.91) return 1;
+  return 0;
+}
+// Cánh cửa nằm dọc hướng đi nên nhìn xiên qua nó: tối và ấm hơn hẳn.
+vec3 shade(int by) { return by == 3 ? vec3(0.8, 0.77, 0.72) : vec3(1.0); }
 
 // Một dòng chữ sáng là một dải đèn nằm ngang, mặt quay ra phố.
 float strip(vec4 row, float high, vec3 n) {
@@ -131,12 +174,26 @@ float strip(vec4 row, float high, vec3 n) {
 }
 
 void main() {
-  vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt)));
+  n = normalize(cross(dFdx(vAt), dFdy(vAt)));
+  if (uPanes) mine = pane(uEye);
+  float indoor = step(0.02, vAt.y) * step(-7.02, vAt.x) * step(vAt.y, 10.4) * step(vAt.z, 3.4);
 ${each(sample, 0, MAIN)}
-  if (weight < 0.01) {
+  if (sure < 1.0) {
+    vec3 own = sum;
+    float held = weight;
+    sum = vec3(0.0);
+    weight = 0.0;
 ${each(sample, MAIN)}
+    // Ra sát mép khung của hình chính thì hoà dần sang hình bù, để hai bên hơi lệch màu cũng không thành một đường cắt.
+    if (met > 0.05) {
+      sum = mix(sum / weight, own / max(held, 0.0000001), held > 0.0 ? sure : 0.0);
+      weight = 1.0;
+    } else {
+      sum += own;
+      weight += held;
+    }
   }
-  if (weight < 0.00001) {
+  if (weight < 0.0000002) {
     sum = vec3(0.0);
     weight = 0.0;
     if (uSpan.y > 0.0) {
@@ -145,14 +202,35 @@ ${each(sample, MAIN)}
       sum = (at < 1.0 ? mix(uTone[0], uTone[1], at) : mix(uTone[1], uTone[2], at - 1.0)) * (0.86 + 0.3 * n.z);
       weight = 1.0;
     } else {
-      float turn = fract(sin(dot(gl_FragCoord.xy, vec2(41.3, 289.1))) * 9631.7);
-${each(borrow, 0, MAIN)}
+      bool framed = false;
+${each(inFrame, 0, MAIN)}
+      if (framed) {
+        vec3 u = normalize(abs(n.z) < 0.9 ? vec3(-n.y, n.x, 0.0) : vec3(1.0, 0.0, -n.x / n.z)), v = cross(n, u);
+        float reach = 0.018 * max(1.0, (uShot[0] * vec4(vAt, 1.0)).w), blur = 2.6, more = 1.0;
+        for (int ring = 0; ring < 5; ring++) {
+          for (int i = 0; i < 12; i++) {
+            float a = (float(i) + 0.38 * float(ring)) * 0.5236;
+            vec3 to = vAt + (u * cos(a) + v * sin(a)) * reach;
+${each(borrow)}
+          }
+          // Mượn được đủ ở gần rồi thì thôi, khỏi dò xa.
+          more = 1.0 - smoothstep(2.0, 5.0, weight * reach * reach);
+          if (more <= 0.0) break;
+          reach *= 2.0;
+          blur *= 1.75;
+        }
+      }
+      if (weight < 0.001) {
+        for (int i = 1; i < 5; i++) {
+          float up = 0.1 * exp2(float(i));
+${each(above, 0, MAIN)}
+        }
+      }
     }
   }
   vec3 c = weight > 0.0 ? sum / weight : vec3(0.05);
 
   // Trong nhà tối rồi lên đèn; ngoài hiên chỉ nhận phần ánh sáng hắt ra.
-  float indoor = step(0.02, vAt.y) * step(-7.02, vAt.x) * step(vAt.y, 10.4) * step(vAt.z, 3.4);
   c *= mix(0.62 + 0.38 * uLamps, 0.1 + 0.9 * uLamps, indoor);
 
   if (uGlow > 0.0 && vAt.y < 0.0) {
@@ -223,7 +301,7 @@ type LensName = keyof typeof data.lens;
 export const focalOf = (set: LensName) => 0.5 / Math.tan((data.lens[set][0] * Math.PI) / 360);
 export const aspectOf = (set: LensName) => data.lens[set][1];
 
-type Shot = { photo: WebGLTexture; deep: WebGLTexture; view: Mat4; grain: [number, number] };
+type Shot = { photo: WebGLTexture; deep: WebGLTexture; view: Mat4; from: Vec3; grain: [number, number] };
 type Node = { mesh: number; kind: number; matrix: Mat4; box: number[]; tone: Float32Array | null; halo: number };
 
 /** Khối gửi về đã xếp lại cho dễ nén: vị trí ghi độ lệch so với đỉnh trước, tam giác ghi khoảng lùi so với đỉnh mới nhất. */
@@ -321,7 +399,7 @@ export async function createOffice(gl: WebGL2RenderingContext, folder: string, o
       const image = await picture(`${folder}/${name}.webp`);
       if (gone || !wanted.has(name)) return;
       const at = (data.stand as Record<string, number[]>)[name], kind = name.split("-")[0] as LensName, focal = focalOf(kind), aspect = aspectOf(kind);
-      const view = times(lens({ focal, x: 0.5, y: 0.5 / aspect }, 1, 1 / aspect), gaze(at.slice(0, 3) as unknown as Vec3, at.slice(3) as unknown as Vec3));
+      const from = at.slice(0, 3) as unknown as Vec3, view = times(lens({ focal, x: 0.5, y: 0.5 / aspect }, 1, 1 / aspect), gaze(from, at.slice(3) as unknown as Vec3));
       const photo = gl.createTexture(), deep = gl.createTexture(), w = Math.round(Math.sqrt(784000 * aspect)), h = Math.round(w / aspect);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, photo);
@@ -367,7 +445,7 @@ export async function createOffice(gl: WebGL2RenderingContext, folder: string, o
       gl.disable(gl.POLYGON_OFFSET_FILL);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(frame[0], frame[1], frame[2], frame[3]);
-      shots.set(name, { photo, deep, view, grain: [1 / w, 1 / h] });
+      shots.set(name, { photo, deep, view, from, grain: [1 / w, 1 / h] });
       onAsset();
     } finally {
       coming.delete(name);
@@ -419,6 +497,8 @@ export async function createOffice(gl: WebGL2RenderingContext, folder: string, o
 
       program.use();
       gl.uniformMatrix4fv(program.at("uView"), false, view);
+      gl.uniform3f(program.at("uEye"), ...eye);
+      gl.uniform1i(program.at("uPanes"), Number(leg < 6 || leg > 9.5));
       gl.uniform1f(program.at("uLamps"), lamps);
       gl.uniform2f(program.at("uScreen"), tv[2], tv[5] - tv[2]);
       gl.uniform1f(program.at("uGlow"), glow.on);
@@ -434,6 +514,7 @@ export async function createOffice(gl: WebGL2RenderingContext, folder: string, o
         gl.uniform1i(program.at(`uDeep${k}`), LAYERS + k);
         gl.uniform1f(program.at(`uShare[${k}]`), share);
         gl.uniform2f(program.at(`uGrain[${k}]`), ...shot.grain);
+        gl.uniform3f(program.at(`uFrom[${k}]`), ...shot.from);
         gl.uniformMatrix4fv(program.at(`uShot[${k}]`), false, shot.view);
         gl.activeTexture(gl.TEXTURE0 + k);
         gl.bindTexture(gl.TEXTURE_2D, shot.photo);
