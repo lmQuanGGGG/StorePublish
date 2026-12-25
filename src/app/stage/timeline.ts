@@ -4,7 +4,7 @@
 export type Span = readonly [from: number, to: number];
 
 /** Hình và khối của văn phòng. Trình duyệt giữ các tệp này rất lâu nên thay hình thì tăng số thư mục, đừng ghi đè. */
-export const HOUSE = "/office/v1";
+export const HOUSE = "/office/v2";
 
 export const SHOTS = {
   /** Khung hình lúc mở trang (thấy trọn biển chữ) chuyển dần về khung đi bộ. */
