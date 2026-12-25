@@ -12,13 +12,14 @@ from mathutils.bvhtree import BVHTree
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = HERE + '/out/'
 
 
-def load():
+def load(glass=False):
+    """glass=False: khối chắn hình; True: riêng các tấm kính"""
     s, b = json.load(open(OUT + 'scene.json')), open(OUT + 'mesh.bin', 'rb').read(); M = []
     for m in s['meshes']:
         v = np.frombuffer(b, '<u2', m['vertices'] * 3, m['position']).reshape(-1, 3) / 65535 * (np.array(m['max']) - m['min']) + m['min']; M.append((v, np.frombuffer(b, '<u2' if m['indexType'] == 'u16' else '<u4', m['triangles'] * 3, m['index']).reshape(-1, 3).astype(int)))
     P, F, n = [], [], 0
     for q in s['nodes']:
-        if q['kind'] == 'glass' or q['kind'].startswith('door'): continue
+        if (q['kind'] == 'glass') != glass or q['kind'].startswith('door'): continue
         v, f = M[q['mesh']]; X = np.array(q['matrix']).reshape(4, 4).T; P.append(v @ X[:3, :3].T + X[:3, 3]); F.append(f + n); n += len(v)
     return BVHTree.FromPolygons(np.concatenate(P).tolist(), np.concatenate(F).tolist(), all_triangles=True)
 
@@ -58,16 +59,25 @@ def seen(T, v, P, eps=.012):
     return ok, uv
 
 
+def crosses(G, e, P):
+    """đoạn từ e tới từng điểm có xuyên tấm kính nào không"""
+    e = Vector(e); r = np.zeros(len(P), bool)
+    for i, p in enumerate(P):
+        d = Vector(p) - e; L = d.length; r[i] = G.ray_cast(e, d / L, L * .999)[0] is not None
+    return r
+
+
 def mix(ps, w=960, h=600):
     import scene as S
     from PIL import Image
-    T = load(); V = [View(v) for v in json.load(open(OUT + 'views.json'))['views'] if v['set'] in ('d', 'fill') and os.path.exists(OUT + v['file'])]; os.makedirs(HERE + '/preview', exist_ok=True)
+    T, X = load(), load(True); V = [View(v) for v in json.load(open(OUT + 'views.json'))['views'] if v['set'] in ('d', 'fill') and os.path.exists(OUT + v['file'])]; os.makedirs(HERE + '/preview', exist_ok=True)
     for p in ps:
-        eye, look = S.pose(p); e, d, _ = rays(eye, look, 76, w, h); P, N = hit(T, e, d); g = ~np.isnan(P[:, 0]); C, W = np.zeros((len(P), 3)), np.zeros(len(P)); near = sorted(V, key=lambda v: np.linalg.norm(v.eye - e) + (v.v['set'] == 'fill') * .5)[:7]
+        eye, look = S.pose(p); e, d, _ = rays(eye, look, 76, w, h); P, N = hit(T, e, d); g = ~np.isnan(P[:, 0]); C, W = np.zeros((len(P), 3)), np.zeros(len(P)); near = sorted(V, key=lambda v: np.linalg.norm(v.eye - e) + (v.v['set'] == 'fill') * .5)
+        mine = np.zeros(len(P), bool); mine[g] = crosses(X, e, P[g]); clean = np.zeros(len(P), bool)          # clean: đã có hình nhìn thấy mà không phải qua kính thừa
         for k, v in enumerate(near):
-            idx = np.nonzero(g & (W < 1e-9 if k > 2 else True))[0]
+            idx = np.nonzero(g & (~clean if k > 2 else True))[0]
             if not len(idx): break
-            ok, uv = seen(T, v, P[idx]); idx, uv = idx[ok], uv[ok]; q = 1 / (np.linalg.norm(v.eye - e) + .05) ** 2; edge = np.clip((1 - np.abs(uv).max(1)) * 12, .02, 1); a = q * edge; C[idx] += v.sample(uv) * a[:, None]; W[idx] += a
+            ok, uv = seen(T, v, P[idx]); idx, uv = idx[ok], uv[ok]; q = 1 / (np.linalg.norm(v.eye - e) + .05) ** 2; edge = np.clip((1 - np.abs(uv).max(1)) * 12, .02, 1); bad = crosses(X, v.eye, P[idx]) & ~mine[idx]; clean[idx] |= ~bad; a = q * edge * np.where(bad, 1e-4, 1); C[idx] += v.sample(uv) * a[:, None]; W[idx] += a
         im = (C / np.maximum(W, 1e-9)[:, None]).reshape(h, w, 3); hole = (W < 1e-9).reshape(h, w); f = '%s/preview/real-%03d.png' % (HERE, round(p * 1000)); print('p %.3f  hở %.2f%%' % (p, hole.mean() * 100), end='')
         im[hole] = (255, 0, 255); L = [im]
         if os.path.exists(f):

@@ -14,6 +14,10 @@
 - Cảnh, khối, ánh sáng, độ phơi sáng, đường máy quay giữ y như đợt nhanh đã duyệt. Ghi chú trước đó về việc tăng đèn phòng họp đã rút lại, chưa hình nào dùng tới. Khác biệt duy nhất so với d-00..05 và d-13..16 bản nhanh: trời sau cửa sổ trái, biển số "S2.05" và chữ "digital" trên poster.
 - Có thêm fill-14 ngoài 14 hình bù đã định (tường phòng họp không nhìn xuyên kính), nằm cuối danh sách trong `views.json`.
 - XONG bộ dọc m-00..16, 900x1738, 36 mẫu: 62 phút cả bộ (307-485 giây một hình, chạy hai hình cùng lúc).
+- XONG o-00 và o-01, 1440x1800, 36 mẫu: 11 phút (596 và 634 giây).
+- XONG fill-00..14, 1280x800, 32 mẫu: 31 phút (181-258 giây một hình).
+- Quy tắc kính bên dưới đã thử trong `check.py` (hàm `crosses`, trọng số nhân 0,0001 khi hình nhìn qua kính thừa, và tiếp tục tìm hình xa hơn cho điểm đó): tường trái phòng họp ở p 0,79 sạch hẳn, điểm lệch quá 24/255 giảm từ 7,41% xuống 2,01%. Nên áp dụng trong trang.
+- Bản cuối ngang đang chạy theo thứ tự d-00..05, 13..16, 6..12.
 - Đính chính: chữ "digital" trên poster vẫn thiếu chữ "g" trong m-10..12 vừa đẩy (chưa sửa tận gốc). Nay đã sửa và đẩy lại m-10, m-11, m-12, chỉ thay mặt poster; hãy tải lại 3 tệp này. Khối không đổi. Đã kiểm 207 chữ của cả ba phông, không còn chữ nào hỏng.
 - Khi trộn hình: nếu đường từ mắt của một hình tới điểm đang vẽ đi xuyên một tấm `glass` mà đường từ máy quay của trang thì không, hãy giảm mạnh trọng số hình đó. Nếu không, tường trái phòng họp ở p khoảng 0,79 dính bóng mờ của cánh cửa kính (thấy rõ trong `preview/check-790.webp`). Hình bù số 14 chụp chỗ này không qua kính.
 - Hai phiên không nhắn trực tiếp được cho nhau từ phía này, nên mọi trả lời nằm ở mục này.
@@ -41,19 +45,19 @@ Logo SP lấy đúng nét đã đồ trong `renders/hero/scene.py`. Màn hình m
 - Đường máy quay giữa các mốc: nội suy PCHIP theo p, hàm `pose()` trong `scene.py`; các mốc ghi trong `views.json`.
 
 ## Tự kiểm
-`check.py mix` chiếu hình đợt nhanh lên khối đã xuất, tại 4 góc nằm giữa hai mốc, so với hình Cycles dựng thật ở đúng góc đó. Ảnh ghép `preview/check-*.webp`: trái là chiếu, giữa là thật, phải là sai khác nhân 4, hồng là chỗ hở.
+`check.py mix` chiếu hình ngang (đợt nhanh) và hình bù lên khối đã xuất, tại 4 góc nằm giữa hai mốc, so với hình Cycles dựng thật ở đúng góc đó. Ảnh ghép `preview/check-*.webp`: trái là chiếu, giữa là thật, phải là sai khác nhân 4, hồng là chỗ hở.
 
-| p | hở | lệch trung vị | lệch trung bình | điểm lệch quá 24/255 |
-|---|---|---|---|---|
-| 0,2425 | 1,11% | 1,35 | 5,37 | 4,16% |
-| 0,41 | 2,80% | 1,00 | 3,72 | 3,06% |
-| 0,575 | 3,46% | 1,15 | 2,66 | 1,15% |
-| 0,79 | 1,45% | 1,99 | 5,87 | 6,65% |
+| p | hở khi chưa có hình bù | hở hiện nay | lệch trung vị | lệch trung bình | điểm lệch quá 24/255 |
+|---|---|---|---|---|---|
+| 0,2425 | 1,11% | 0,40% | 1,36 | 5,17 | 3,96% |
+| 0,41 | 2,80% | 0,41% | 1,05 | 3,86 | 3,28% |
+| 0,575 | 3,46% | 0,19% | 1,13 | 2,59 | 1,08% |
+| 0,79 | 1,45% | 0,10% | 1,33 | 3,00 | 2,01% |
 
-Khối và hình trùng nhau: sai khác chỉ nằm ở viền nét, ở cửa sổ (d-03..05 bản nhanh còn trời cũ) và ở tường nhìn xuyên kính. Chưa có hình bù trong lần đo này.
+Khối và hình trùng nhau: sai khác nằm ở viền nét, ở cây và phố sau cửa sổ (d-03..05 bản nhanh còn trời cũ), ở mặt bóng nhìn từ góc khác. Các góc 0,2425; 0,41; 0,575 sẽ đo lại khi có bản cuối ngang.
 
 ## Chỗ hở
-Đo trên 80 điểm dọc đường máy quay, mỗi điểm thêm lệch ngang ±0,18 m, khung ngang và dọc, lưới 192x120: 34 hình chính còn hở 1,8% số điểm. `check.py fill` chọn thêm 14 góc hình bù (`fill.json`), theo tính toán còn 0,24%. Góc thứ 15 thêm tay để có tường phòng họp không nhìn xuyên kính.
+Đo dọc đường máy quay, mỗi điểm thêm lệch ngang ±0,18 m, khung ngang và dọc, lưới 192x120. Chỉ có 34 hình chính: hở 1,8% (đo đủ 80 điểm). Có thêm 15 hình bù và 2 hình mở màn: hở 0,23%, chỗ nhiều nhất 1,01% (đo 20 trong 80 điểm, cách đều). Phần còn lại là khe lá cây và gầm bàn.
 
 ## Thời gian
 Máy cloud 4 nhân, không có card đồ hoạ. Hình 960x600, 40 mẫu: 155-190 giây một hình khi chạy hai hình cùng lúc.
