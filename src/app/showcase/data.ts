@@ -215,24 +215,18 @@ export const aiFilms: AiFilm[] = [
 /** Poster phim đã thiết kế (public/films/posters/). */
 export const filmPosters = ["F0122", "F0123", "F0126", "F0063", "F0025", "F0028", "F0034", "F0061", "F0075", "F0083", "F0100", "F0129"];
 
-/** Phim mới làm, mới có poster và đoạn ngắn không tiếng (public/films/new/<mã>.webp và <mã>.mp4). Chữ viết dạng "vi|||en". */
+/** Phim mới, chiếu trong cảnh 3D ở khu Phim mới; thứ tự và mốc chiếu nằm ở newfilms/reel.ts (HOLDS). Chữ viết dạng "vi|||en". */
 export type NewFilm = {
   code: string;
   title: string;
-  /** Câu in trên poster. */
-  line?: string;
   note: string;
-  /** Tệp poster dọc 2:3 trong public/films/new/. */
-  poster: string;
-  /** Tệp phim xem thử trong public/films/new/ (kèm ảnh khung đầu cùng tên đuôi .webp); để trống là mới có poster. Thay phim thì đặt tên tệp mới, vì trình duyệt giữ bản cũ 30 ngày. */
-  film?: string;
+  /** Tên phim trong public/films/new/: ba bản đuôi -av1, -hevc (1080) và -720, kèm ảnh khung đầu .webp. Thay phim thì đặt tên mới, vì trình duyệt giữ bản cũ 30 ngày. */
+  film: string;
 };
 
-// Hai phim có tệp xem thử được chiếu trong cảnh 3D ở khu Phim mới; thứ tự và mốc chiếu nằm ở newfilms/reel.ts (HOLDS).
 export const newFilms: NewFilm[] = [
-  { code: "kiem-hiep-3d", title: "Phim kiếm hiệp 3D|||3D wuxia film", note: "Chưa đặt tên, 1 phút 14|||Untitled, 1 min 14", poster: "kiem-hiep-3d-poster", film: "kiem-hiep-3d-phim" },
-  { code: "the-ninth-bell", title: "The Ninth Bell", line: "Mỗi khi chuông reo, lại có người biến mất|||When it rings, someone disappears", note: "2 phút đầu của tập 1|||First 2 minutes of episode 1", poster: "the-ninth-bell", film: "the-ninth-bell-tap-1" },
-  { code: "borrowed-days", title: "Borrowed Days", line: "Mỗi ngày tôi sống, anh là người trả giá|||Every day I live, he pays for", note: "Mới có poster|||Poster only for now", poster: "borrowed-days" },
+  { code: "kiem-hiep-3d", title: "Phim kiếm hiệp 3D|||3D wuxia film", note: "Chưa đặt tên, 1 phút 14|||Untitled, 1 min 14", film: "kiem-hiep-3d-net" },
+  { code: "the-ninth-bell", title: "The Ninth Bell", note: "2 phút đầu của tập 1|||First 2 minutes of episode 1", film: "the-ninth-bell-net" },
 ];
 
 export type BrandWork = {

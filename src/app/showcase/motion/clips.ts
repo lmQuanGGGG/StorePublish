@@ -11,6 +11,8 @@ export type MotionClip = {
   wide?: string;
   /** Có bản tiếng Anh riêng: cùng tên, thêm đuôi "-en". */
   english?: true;
+  /** Lần đầu phát từ giây này: đoạn nhiều hình nhất, để khối 3D vừa hiện đã có cái xem. */
+  from?: number;
   label: Two;
   note: Two;
 };
@@ -22,6 +24,7 @@ export const motionClips: MotionClip[] = [
     file: "storepublish-doc",
     wide: "storepublish-ngang",
     english: true,
+    from: 7.4,
     label: ["Quảng cáo", "Ads"],
     note: ["Giới thiệu sản phẩm, dịch vụ, chương trình khuyến mãi.", "Products, services and promotions."],
   },

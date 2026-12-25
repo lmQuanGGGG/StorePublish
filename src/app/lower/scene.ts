@@ -36,5 +36,39 @@ export function runScene(root: HTMLElement, frame: (dt: number, now: number) => 
   };
 }
 
+/**
+ * Gọi `open` một lần khi khu sắp tới. Mở một bộ vẽ WebGL mất 0,1 tới 0,2 giây, trúng lúc đang cuộn thì trang khựng: nên canh sẵn từ xa,
+ * tay cuộn nghỉ một nhịp là mở; cuộn một mạch tới cách `close` rồi mà chưa nghỉ thì mở luôn. Trả về hàm thôi canh.
+ */
+export function onApproach(root: Element, close: string, open: () => void) {
+  let timer = 0;
+  const wait = () => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(finish, 200);
+  };
+  const rest = () => {
+    window.clearTimeout(timer);
+    window.removeEventListener("scroll", wait);
+  };
+  const far = new IntersectionObserver(([entry]) => {
+    if (!entry.isIntersecting) return rest();
+    window.addEventListener("scroll", wait, { passive: true });
+    wait();
+  }, { rootMargin: "500% 0px" });
+  const next = new IntersectionObserver(([entry]) => entry.isIntersecting && finish(), { rootMargin: close });
+  const stop = () => {
+    rest();
+    far.disconnect();
+    next.disconnect();
+  };
+  function finish() {
+    stop();
+    open();
+  }
+  far.observe(root);
+  next.observe(root);
+  return stop;
+}
+
 /** Thanh menu cao 48px luôn nằm trên cùng, khung nhìn của các cảnh dính ngay dưới nó. */
 export const BAR = 48;

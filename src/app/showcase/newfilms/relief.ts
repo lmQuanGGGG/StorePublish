@@ -198,7 +198,9 @@ void main() {
     vec2 up = vec2(gl_FragCoord.x, hole.y + under * 1.35);
     float far_ = under / tall, soft = 2.0 + far_ * 22.0;
     vec4 m = textureLod(one, up / vec2(textureSize(one, 0)), min(6.5, soft));
-    c.rgb += m.rgb * (1.0 - c.a) * floor_ * exp(-far_ * 9.0) * smoothstep(0.0, 0.012, far_) * 0.42;
+    // Tan hết trước đáy khung, để lúc khung trôi lên không lộ vệt cắt ngang trên nền trang.
+    float end = smoothstep(0.0, hole.y * 0.75, gl_FragCoord.y);
+    c.rgb += m.rgb * (1.0 - c.a) * floor_ * exp(-far_ * 9.0) * smoothstep(0.0, 0.012, far_) * 0.42 * end;
   }
   if (core.a > 0.0) {
     float far_ = smoothstep(0.0, reach, length((vUv - 0.5) * vec2(1.3, 1.1)));

@@ -19,6 +19,7 @@ import LowerMotion from "./lower/LowerMotion";
 import RollingNumber from "./lower/RollingNumber";
 import ServicesStage from "./lower/ServicesStage";
 import Builds from "./quote/Builds";
+import CalcStage from "./quote/CalcStage";
 import Dial from "./quote/Dial";
 import type { Kind } from "./quote/kinds";
 import Machine from "./quote/Machine";
@@ -570,11 +571,14 @@ export default function Home() {
       />
 
       {/* Bảng tính phí: chọn dịch vụ bên trái, máy báo giá cộng tiền bên phải */}
-      <section id="calculator" className="calc" aria-labelledby="calc-title">
-        <header className="packs-head" id="calc-title">
-          <SectionTitle text={t.calc_title} ink />
-          <p>{t.calc_desc}</p>
-        </header>
+      <section className="calc" data-live="" aria-labelledby="calc-title">
+        <span id="calculator" className="calc-anchor" />
+        <CalcStage>
+          <header className="packs-head" id="calc-title">
+            <SectionTitle text={t.calc_title} ink />
+            <p>{t.calc_desc}</p>
+          </header>
+        </CalcStage>
 
         <div className="calc-grid">
           <div data-calc="pick" className="calc-pick">

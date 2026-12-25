@@ -3,11 +3,11 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import Image from "next/image";
 import { Play, VolumeX } from "lucide-react";
-import { sharpness } from "../../gl/kit";
+import { keepSharp } from "../../gl/kit";
 import { BAR, runScene } from "../../lower/scene";
 import { seg, smooth } from "../../stage/timeline";
 import type { AiFilm } from "../data";
-import { holdFilm, useTouched } from "../hold";
+import { holdFilm, useTouched, type Cuts } from "../hold";
 import { CODES, direct, layRoll, LONG, stopAt } from "./roll";
 import { createStrip, type Strip } from "./strip";
 import "./reel.css";
@@ -18,10 +18,13 @@ type Language = "vi" | "en";
 const STAGED = "(prefers-reduced-motion: no-preference) and (min-height: 541px)";
 
 // Video phim nặng (một tập vượt 100MB, quá giới hạn tệp của GitHub) nên để trên máy chủ riêng, trong thư mục phim mẫu công khai.
-// Dùng cỡ 720 (khoảng 1,6 Mbps): đủ nét với màn chiếu trên trang mà mạng thường vẫn tải kịp; cỡ 1080 từng làm đứng hình.
+// Mỗi tập có hai cỡ: 1080 (khoảng 4 Mbps) cho màn hình lớn, 720 (khoảng 1,6 Mbps) cho điện thoại và mạng yếu; hold.ts chọn và tự đổi khi đứng hình.
 // Tệp được trình duyệt giữ 7 ngày, nên khi thay phim thì đặt vào thư mục bản mới (v3, v4...) rồi đổi địa chỉ ở đây.
-const FILMS_URL = "https://docs.trieuhymedia.net/phim-mau/v2/720";
-const videoSrc = (code: string, episode: number) => `${FILMS_URL}/${code}/tap-${episode}.mp4`;
+const FILMS_URL = "https://docs.trieuhymedia.net/phim-mau/v2";
+const cutsOf = (code: string, episode: number): Cuts => ({
+  light: `${FILMS_URL}/720/${code}/tap-${episode}.mp4`,
+  fine: [{ src: `${FILMS_URL}/1080/${code}/tap-${episode}.mp4` }],
+});
 const posterSrc = (code: string) => `/films/posters/${code}.jpg`;
 const videoKey = (code: string, episode: number) => `${code}-${episode}`;
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
@@ -142,7 +145,8 @@ export default function FilmReel({ films, language }: { films: AiFilm[]; languag
     videos.current.forEach((video, key) => {
       video.muted = muted;
       if (key !== activeKey && !video.paused) video.pause();
-      holdFilm(video, within && (key === activeKey || key === spare));
+      const [code, part] = key.split("-");
+      holdFilm(video, within && (key === activeKey || key === spare), cutsOf(code, Number(part)));
     });
     const active = videos.current.get(activeKey);
     if (!active) return;
@@ -180,7 +184,6 @@ export default function FilmReel({ films, language }: { films: AiFilm[]; languag
                 }}
                 className="reel-video"
                 data-active={active || undefined}
-                data-src={videoSrc(item.code, part.number)}
                 poster={posterSrc(item.code)}
                 preload="auto"
                 playsInline
@@ -205,7 +208,7 @@ export default function FilmReel({ films, language }: { films: AiFilm[]; languag
                 }}
                 onVolumeChange={(event) => active && setMuted(event.currentTarget.muted)}
                 onEmptied={() => active && setPlaying(false)}
-                onError={(event) => event.currentTarget.hasAttribute("src") && setFailed((current) => new Set(current).add(key))}
+                onError={({ currentTarget: video }) => video.hasAttribute("src") && video.dataset.fine === undefined && setFailed((current) => new Set(current).add(key))}
                 onTimeUpdate={(event) => {
                   const video = event.currentTarget;
                   if (!active) return;
@@ -320,12 +323,13 @@ function run(root: HTMLElement, strip: Strip, onFilm: (index: number) => void, o
   const view = root.querySelector<HTMLElement>(".reel-view")!, screen = root.querySelector<HTMLElement>(".reel-screen")!, info = root.querySelector<HTMLElement>(".reel-info")!;
   const aim = { x: 0, y: 0 }, sway = { x: 0, y: 0 };
   let width = 0, height = 0, roll = layRoll(1, 1), film = -1, on = false, last: number | null = null, rush = 0, time = 0;
+  const { fit, beat } = keepSharp(strip.resize);
   const scene = runScene(root, (dt) => {
     if (view.clientWidth !== width || view.clientHeight !== height) {
       width = view.clientWidth;
       height = view.clientHeight;
       roll = layRoll(width, height);
-      strip.resize(width, height, sharpness(width, height, 2, 2.6e6));
+      fit(width, height);
       film = -1;
     }
     const at = ((BAR - root.getBoundingClientRect().top) / (height + BAR)) * 100;
@@ -339,6 +343,7 @@ function run(root: HTMLElement, strip: Strip, onFilm: (index: number) => void, o
     const speed = last === null || !dt ? 0 : Math.abs(pose.now - last) / dt;
     last = pose.now;
     rush += (Math.min(0.14, speed * 0.009) - rush) * (1 - Math.exp(-dt * 20));
+    beat(dt);
     strip.draw({ ...pose, rush });
     if (pose.film !== film) {
       film = pose.film;

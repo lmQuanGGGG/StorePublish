@@ -74,6 +74,25 @@ export function pacer(apply: (share: number) => void) {
   };
 }
 
+/**
+ * Giữ độ nét cho canvas của một cảnh lớn: vẽ đủ điểm ảnh theo màn hình (tới 6,4 triệu, tức gần trọn màn hình 4K), máy vẽ không kịp thì tự bớt.
+ * `fit` gọi khi khung đổi cỡ. `beat` gọi mỗi khung hình, ngay trước khi vẽ, vì đổi độ nét là canvas bị xoá trắng.
+ */
+export function keepSharp(resize: (width: number, height: number, ratio: number) => void, pixels = 6.4e6) {
+  let width = 1, height = 1, share = 1;
+  const apply = () => resize(width, height, sharpness(width, height, 2, pixels) * share);
+  const beat = pacer((next) => {
+    share = next;
+    apply();
+  });
+  const fit = (w: number, h: number) => {
+    width = w;
+    height = h;
+    apply();
+  };
+  return { fit, beat };
+}
+
 /** Báo khi máy thu hồi WebGL (thiếu bộ nhớ, đổi card đồ hoạ); trả về hàm gỡ và trả lại bộ nhớ. */
 export function guard(gl: WebGL2RenderingContext, onLost: () => void) {
   const canvas = gl.canvas as HTMLCanvasElement;

@@ -4,9 +4,11 @@ import { useEffect, useRef } from "react";
 import { sharpness } from "../gl/kit";
 import { runScene, type Scene } from "../lower/scene";
 import { clamp01, smooth } from "../stage/timeline";
+import { lens, PITCH } from "./assembly";
 import { aim, spin, type Block, type Blocks } from "./blocks";
 import { columnsOf } from "./dots";
 import type { Kind } from "./kinds";
+import { stand, tell } from "./stand";
 import { borrow } from "./supply";
 import "./quote.css";
 
@@ -20,7 +22,7 @@ type MachineProps = {
 /** Một khối đang đứng trên máy hoặc đang bay. */
 type Piece = { key: string; kind: Kind; x: number; y: number; fall: number; age: number; leaving: number };
 
-const STEP = 1.012, METER = 1, PLATE = 0.366, GRAVITY = 24, LIT = 65;
+const STEP = 1.012, METER = 1, PLATE = 0.366, GRAVITY = 24, LIT = 65, FOOT = 34;
 
 /** Xếp khối thành từng hàng ba, hàng thiếu thì đứng giữa; các tấm mỏng (dịch vụ đi kèm) chồng lên hàng trên cùng. */
 function stack(kinds: Kind[]) {
@@ -38,15 +40,22 @@ function stack(kinds: Kind[]) {
   return { spots, high: base + Math.ceil(plates / wide) * PLATE };
 }
 
+/** Bề ngang một khối (px) để cả chồng vừa trong khung; chân máy cách mép dưới FOOT. */
+const unitOf = (high: number, width: number, height: number) => Math.min(width / 3.5, (height - FOOT - 10) / (high + 0.35));
+
 /** Số tiền viết vừa màn chấm: dài quá thì bỏ ký hiệu tiền. */
 const fitted = (text: string) => (columnsOf(text).length <= LIT ? text : text.replace(/[^\d.,]/g, ""));
 
 // Máy báo giá: thân máy có màn chấm hiện tổng tiền, chọn thêm dịch vụ nào thì khối của dịch vụ đó rơi xuống đứng trên máy.
+// Góc xoay và lúc số chạy lên đi theo tay cuộn (stand.ts).
 export default function Machine({ kinds, amount, format }: MachineProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null), wanted = useRef({ kinds, amount, format }), sceneRef = useRef<Scene | null>(null);
 
   useEffect(() => {
+    const canvas = canvasRef.current;
     wanted.current = { kinds, amount, format };
+    stand.read = (share) => fitted(format(share < 1 ? Math.round((amount * share) / 1000) * 1000 : amount));
+    if (canvas) stand.unit = unitOf(stack(kinds).high, canvas.clientWidth, canvas.clientHeight);
     sceneRef.current?.wake();
   });
 
@@ -81,26 +90,26 @@ export default function Machine({ kinds, amount, format }: MachineProps) {
 function play(canvas: HTMLCanvasElement, blocks: Blocks, wanted: { current: MachineProps }, sceneRef: { current: Scene | null }) {
   const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const pieces = new Map<string, Piece>();
-  let width = 0, height = 0, unit = 0, shown = 0, said = "", time = 0, stale = true, started = false;
+  let width = 0, height = 0, unit = 0, shown = 0, turned = NaN, time = 0, stale = true;
   const fit = () => {
     width = canvas.clientWidth;
     height = canvas.clientHeight;
+    stand.unit = unitOf(stack(wanted.current.kinds).high, width, height);
     unit = 0;
     stale = true;
   };
   const scene = runScene(canvas, (dt) => {
-    // Khối chỉ bắt đầu rơi khi người xem đã thấy máy.
-    if (!started) {
-      const { top, bottom } = canvas.getBoundingClientRect();
-      if (top > window.innerHeight * 0.86 || bottom < 0) return false;
-      started = true;
-    }
-    const { kinds, amount, format } = wanted.current, { spots, high } = stack(kinds);
-    let busy = stale;
+    if (!stand.near) return false;
+    const { kinds, amount } = wanted.current, { spots: all, high } = stack(kinds);
+    // Khối chỉ bắt đầu rơi khi máy đã đứng vào chỗ và người xem đã thấy máy.
+    if (!stand.ready) pieces.clear();
+    const spots = stand.ready ? all : [];
+    let busy = stale || turned !== stand.yaw;
     stale = false;
+    turned = stand.yaw;
 
-    const fits = Math.min(width / 3.5, (height - 44) / (high + 0.35)), top = height / Math.max(unit || fits, 1);
-    if (!unit || calm) unit = fits;
+    const fits = unitOf(high, width, height), top = height / Math.max(unit || fits, 1);
+    if (!unit || calm || !stand.ready) unit = fits;
     else if (Math.abs(fits - unit) > 0.05) {
       unit += (fits - unit) * (1 - Math.exp(-dt * 6));
       busy = true;
@@ -140,21 +149,18 @@ function play(canvas: HTMLCanvasElement, blocks: Blocks, wanted: { current: Mach
       if (piece.leaving >= 1 || calm) pieces.delete(piece.key);
     }
 
-    if (shown !== amount) {
-      const step = (amount - shown) * (1 - Math.exp(-dt * 7));
-      shown = calm || Math.abs(amount - shown) < 2000 ? amount : shown + step;
+    // Đang cuộn tới thì số chạy theo tay cuộn; khách đổi lựa chọn thì số chạy dần sang tổng mới.
+    const goal = amount * stand.count;
+    if (shown !== goal) {
+      shown = calm || stand.count < 1 || Math.abs(goal - shown) < 2000 ? goal : shown + (goal - shown) * (1 - Math.exp(-dt * 7));
       busy = true;
     }
-    const text = fitted(format(shown === amount ? amount : Math.round(shown / 1000) * 1000));
-    if (text !== said) {
-      said = text;
-      blocks.say(text);
-      busy = true;
-    }
+    if (tell(blocks, stand.read(amount ? shown / amount : 1))) busy = true;
     if (!busy) return false;
 
     time += dt;
-    const list: Block[] = [{ kind: "meter", at: [0, 0.5, 0] }];
+    // Khối đi qua mép trên của khung vẽ thì mờ dần cho khỏi thấy bị cắt ngang.
+    const list: Block[] = [{ kind: "meter", at: [0, 0.5, 0] }], roof = (height - FOOT) / unit;
     for (const { kind, x, y, age, leaving } of pieces.values()) {
       const rise = leaving * leaving;
       list.push({
@@ -162,10 +168,10 @@ function play(canvas: HTMLCanvasElement, blocks: Blocks, wanted: { current: Mach
         at: [x, y + rise * 2.2, rise * 0.8],
         turn: leaving ? spin([0.3, 1, 0.2], rise * 2.2) : spin([0.2, 1, 0.1], calm ? 0 : Math.max(0, 0.5 - age) * 1.7),
         on: calm ? 1 : smooth(clamp01((age - 0.75) * 2.6)),
-        fade: 1 - rise,
+        fade: (1 - rise) * clamp01(roof + 0.5 - y - rise * 2.2),
       });
     }
-    blocks.draw(canvas, width, height, sharpness(width, height), { ...aim(width, height, unit, width / 2, height - 34, 0.16, 0), blocks: list, time });
+    blocks.draw(canvas, width, height, sharpness(width, height), { ...aim(width, height, unit, width / 2, height - FOOT, PITCH, stand.yaw, lens(height, unit)), blocks: list, time });
     return true;
   });
   sceneRef.current = scene;
@@ -173,6 +179,7 @@ function play(canvas: HTMLCanvasElement, blocks: Blocks, wanted: { current: Mach
     fit();
     scene.wake();
   }));
+  stand.said = "";
   fit();
   sized.observe(canvas);
   scene.wake();

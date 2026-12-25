@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import SectionTitle from "../SectionTitle";
-import { sharpness } from "../gl/kit";
+import { pacer, sharpness } from "../gl/kit";
 import { BAR, runScene } from "../lower/scene";
 import { clamp01, mix, seg, smooth } from "../stage/timeline";
 import type { Blocks } from "./blocks";
@@ -140,7 +140,7 @@ function play(root: HTMLElement, blocks: Blocks, wide: boolean) {
   const find = <T extends HTMLElement>(selector: string) => Array.from(root.querySelectorAll<T>(selector));
   const view = root.querySelector<HTMLElement>(".packs-view")!, canvas = root.querySelector("canvas")!, list = root.querySelector<HTMLElement>(".packs-list")!;
   const type = root.querySelector<HTMLElement>(".packs-type")!, turns = find(".packs-turn"), rail = find(".packs-rail button"), seatBoxes = find(".pack-seat");
-  let lines: HTMLElement[][] = [], width = 0, height = 0, room = 1, seats: Seat[] = [], shown = NaN;
+  let lines: HTMLElement[][] = [], width = 0, height = 0, room = 1, seats: Seat[] = [], shown = NaN, share = 1, before = 0;
   root.dataset.mode = wide ? "row" : "live";
 
   const fit = () => {
@@ -160,11 +160,17 @@ function play(root: HTMLElement, blocks: Blocks, wide: boolean) {
     shown = NaN;
   };
 
-  const scene = runScene(root, () => {
+  const beat = pacer((next) => {
+    share = next;
+    shown = NaN;
+  });
+  const scene = runScene(root, (_, now) => {
     const at = (BAR - root.getBoundingClientRect().top) / room, p = Math.min(1, at) * (wide ? 1 : ONE_BY_ONE);
     if (p === shown || p < -0.4) return false;
+    beat(now - before);
+    before = now;
     shown = p;
-    blocks.draw(canvas, width, height, sharpness(width, height), packs(p, width, height, seats));
+    blocks.draw(canvas, width, height, sharpness(width, height, 2, 6.4e6) * share, packs(p, width, height, seats));
 
     // Giá lật từng chữ một.
     const past = FLIPS.map((span) => seg(p, span)), out = smooth(seg(p, [LINE_UP[0] - 0.01, LINE_UP[0] + 0.05])), up = seg(p, [-0.12, 0.05]);

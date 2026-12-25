@@ -19,6 +19,8 @@ export type Block = {
   /** 0: nút tắt, 1: nút bật. */
   on?: number;
   fade?: number;
+  /** 0: đứng trên sàn, 1: đang bay ngoài sàn nên không đổ bóng, không soi bóng và không bị sàn che tối. */
+  air?: number;
 };
 
 export type Shot = {
@@ -182,6 +184,7 @@ export function createBlocks(icons: CanvasImageSource[], small: boolean, onLost:
       const base = place(block.at, block.turn ?? STILL, block.size ?? 1), open = block.open ?? 0, on = block.on ?? 1;
       gl.uniform1i(solid.at("uSelf"), k);
       gl.uniform1f(solid.at("uFade"), block.fade ?? 1);
+      gl.uniform1f(solid.at("uAir"), block.air ?? 0);
       gl.uniform1f(solid.at("uLit"), 0.12 + 0.88 * on);
       gl.uniform1f(solid.at("uOpen"), open);
       const apart = open > 0.002;
@@ -199,11 +202,12 @@ export function createBlocks(icons: CanvasImageSource[], small: boolean, onLost:
       }
       const view = camera(shot.eye, shot.look, shot.tall, width / height, shot.shift), blocks = shot.blocks.slice(0, MOST), gloss = shot.gloss ?? 0.34;
       let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
-      blocks.forEach(({ kind, at, turn = STILL, size = 1, open = 0 }, k) => {
+      blocks.forEach(({ kind, at, turn = STILL, size = 1, open = 0, air = 0 }, k) => {
         const half = HALF[kind];
-        boxes.spot.set([...at, 0], k * 4);
+        boxes.spot.set([...at, air], k * 4);
         boxes.turn.set(turn, k * 4);
         boxes.size.set([half[0] * size, half[1] * size, half[2] * size * (1 + open * 0.2), 0], k * 4);
+        if (air > 0.4) return;
         minX = Math.min(minX, at[0] - half[0] * size);
         maxX = Math.max(maxX, at[0] + half[0] * size);
         minZ = Math.min(minZ, at[2]);

@@ -86,7 +86,7 @@ const wideRoads = {
     { at: 120, eye: [0.32, 0.14, -0.66] }, { at: 152, eye: [0.5, 0.24, -1.3] },
   ]),
   clash: follow([
-    { at: 146, eye: [-0.02, -0.07, -0.32], focus: 0.72, blur: 15, zoom: 1.08 }, { at: 186, eye: [-0.12, -0.03, -0.16], focus: 0.8 }, { at: 214, eye: [-0.34, 0.03, -0.06], turn: [0.05, 0, 0], focus: 1.9 },
+    { at: 146, eye: [-0.02, -0.07, -0.32], focus: 0.72, blur: 8, zoom: 1.08 }, { at: 186, eye: [-0.12, -0.03, -0.16], focus: 0.8 }, { at: 214, eye: [-0.34, 0.03, -0.06], turn: [0.05, 0, 0], focus: 1.9 },
     { at: 240, eye: [-0.44, 0.06, -0.08], turn: [0.07, 0, 0], focus: 2.2 }, { at: 266, eye: [-0.3, 0.1, -0.55], turn: [0.04, 0, 0] }, { at: 292, eye: [-0.12, 0.12, -1.3], turn: [0, 0, 0] },
   ]),
   gate: follow([{ at: 268, eye: [6.6, 1.5, -15], turn: [0.02, 0, 0], zoom: 1.04 }, { at: 300, eye: [5.6, 1.2, -11.5] }, { at: 344, eye: [1.7, 0.5, -3.7], turn: [0, 0, 0] }, { at: 379, eye: [0, 0, 0], zoom: 1 }]),
@@ -107,7 +107,7 @@ const tallRoads: typeof wideRoads = {
     { at: 120, eye: [0.24, 0.12, -0.6], pan: [0.66, 0.5] }, { at: 152, eye: [0.4, 0.2, -1.2] },
   ]),
   clash: follow([
-    { at: 146, eye: [0, -0.07, -0.26], focus: 0.72, blur: 11, zoom: 1.04, pan: [0.78, 0.5] }, { at: 190, eye: [-0.12, -0.03, -0.12], focus: 0.85, pan: [0.62, 0.5] }, { at: 222, eye: [-0.34, 0.03, -0.04], turn: [0.05, 0, 0], focus: 2, pan: [0.42, 0.5] },
+    { at: 146, eye: [0, -0.07, -0.26], focus: 0.72, blur: 6, zoom: 1.04, pan: [0.78, 0.5] }, { at: 190, eye: [-0.12, -0.03, -0.12], focus: 0.85, pan: [0.62, 0.5] }, { at: 222, eye: [-0.34, 0.03, -0.04], turn: [0.05, 0, 0], focus: 2, pan: [0.42, 0.5] },
     { at: 244, eye: [-0.4, 0.06, -0.08], turn: [0.06, 0, 0], focus: 2.2 }, { at: 268, eye: [-0.3, 0.1, -0.5], turn: [0.03, 0, 0], pan: [0.5, 0.5] }, { at: 292, eye: [-0.12, 0.12, -1.2], turn: [0, 0, 0] },
   ]),
   giant: follow([
@@ -146,11 +146,11 @@ export function direct(at: number, plan: Layout, time: number, sway: readonly [n
 
   // Khung dọc: cỡ chữ đo theo chiều cao khung hình, nên máy càng cao thì phải bớt lại cho dòng chữ không rộng hơn tấm hình.
   const slim = Math.min(1, (1.12 * plan.poster.w) / plan.poster.h);
-  const dragon = () => view("k2", roads.dragon, "poster", TURNS.dragon, 0.05, {
+  const dragon = () => view("k2b", roads.dragon, "poster", TURNS.dragon, 0.05, {
     weather: SNOW,
     letters: line("new", 1 - seg(at, [70, 92]), { under: "roof", depth: 7, align: 0.5, ...(plan.tall ? { at: [0.345, 0.02], size: 0.085 * slim } : { at: [0.55, 0], size: 0.205 }) }, rise(at, -88, 5)),
   });
-  const clash = () => view("k3", roads.clash, "full", TURNS.clash, 0.03, { weather: { kind: "sparks", much: 1 - seg(at, [262, 284]), from: [-0.06, 0.04, -1.72] } });
+  const clash = () => view("k3b", roads.clash, "full", TURNS.clash, 0.03, { weather: { kind: "sparks", much: 1 - seg(at, [262, 284]), from: [-0.034, 0.01, -1.33] } });
   const gate = () => view("k1", roads.gate, "full", TURNS.gate, 0.12 * (1 - seg(at, [330, 379])), { weather: { ...SNOW, much: 1 - seg(at, [350, 379]) } });
   const bell = 1 - seg(at, [580, 598]);
   const giant = () => view("c3", roads.giant, "screen", TURNS.giant, 0.12 * seg(at, [474, 520]), {
@@ -181,7 +181,7 @@ export function direct(at: number, plan: Layout, time: number, sway: readonly [n
 
 /** Cảnh cần nạp sẵn khi đang ở mốc `at`: cảnh đang hiện và những cảnh sắp tới. */
 export const REEL: readonly { shot: ShotName; from: number; to: number }[] = [
-  { shot: "k2", from: -100, to: 150 }, { shot: "k3", from: 146, to: 292 }, { shot: "k1", from: 268, to: 400 },
+  { shot: "k2b", from: -100, to: 150 }, { shot: "k3b", from: 146, to: 292 }, { shot: "k1", from: 268, to: 400 },
   { shot: "c3", from: 470, to: 612 }, { shot: "c2", from: 606, to: 722 }, { shot: "c0", from: 700, to: 830 },
 ];
 

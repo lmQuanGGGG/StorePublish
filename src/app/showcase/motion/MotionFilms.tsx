@@ -2,17 +2,18 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowUpRight, Pause, Play, Volume2, VolumeX } from "lucide-react";
-import { BAR, runScene } from "../../lower/scene";
-import { seg } from "../../stage/timeline";
+import { keepSharp, picture } from "../../gl/kit";
+import { BAR, onApproach, runScene, type Scene } from "../../lower/scene";
+import { clamp01, seg } from "../../stage/timeline";
 import { motionClips, type MotionClip } from "./clips";
+import { createCubes, type Cubes } from "./cubes";
+import { fly, JOINED, SETTLED, type Spot } from "./flight";
 import "./motion.css";
 
 const FLAT = "(prefers-reduced-motion: reduce), (max-height: 540px)";
 const TALL = "(max-width: 760px)";
 const fileOf = (clip: MotionClip, tall: boolean, english: boolean) =>
   `/films/motion/${tall ? clip.file : clip.wide ?? clip.file}${english && clip.english ? "-en" : ""}`;
-/** Vào nhanh, dừng êm. */
-const settle = (t: number) => 1 - (1 - t) ** 3;
 
 const useMedia = (query: string) =>
   useSyncExternalStore(
@@ -25,8 +26,9 @@ const useMedia = (query: string) =>
     () => false,
   );
 
-// Khu video motion graphic: màn hình lớn nằm ngửa dựng dần lên khi cuộn tới, hai màn hình dọc nấp sau nó mở ra như hai cánh cửa.
-// Tất cả là thẻ <video> thật xoay trong không gian ba chiều của CSS, nên phát, bật tiếng, tạm dừng lúc nào cũng được.
+// Khu video motion graphic: phim hiện ra trên một khối 3D dày, cuộn thì khối bung thành nhiều khối nhỏ rồi ráp lại thành ba màn hình (flight.ts, cubes.ts).
+// Thẻ <video> luôn nằm sẵn trên trang: hình 3D lấy khung hình từ chính các thẻ ấy, tới cuối đường thì ẩn hình vẽ và hiện thẻ thật
+// đúng chỗ, nên bật tiếng, tạm dừng đều là video bình thường.
 export default function MotionFilms({ language }: { language: "vi" | "en" }) {
   const rootRef = useRef<HTMLElement>(null);
   const [near, setNear] = useState(false);
@@ -48,71 +50,138 @@ export default function MotionFilms({ language }: { language: "vi" | "en" }) {
 
   // Chỉ gắn video khi khu này sắp tới.
   useEffect(() => {
-    const root = rootRef.current;
-    if (!root) return;
-    const seen = new IntersectionObserver(([entry]) => entry.isIntersecting && setNear(true), { rootMargin: "120% 0px" });
-    seen.observe(root);
-    return () => seen.disconnect();
+    if (rootRef.current) return onApproach(rootRef.current, "120% 0px", () => setNear(true));
   }, []);
 
   useEffect(() => {
-    const root = rootRef.current, view = root?.querySelector<HTMLElement>(".motion-view"), list = root?.querySelector<HTMLElement>(".motion-list");
-    if (!root || !view || !list || !near) return;
+    const root = rootRef.current, view = root?.querySelector<HTMLElement>(".motion-view"), list = root?.querySelector<HTMLElement>(".motion-list"), canvas = root?.querySelector("canvas");
+    if (!root || !view || !list || !canvas || !near) return;
     const videos = Array.from(root.querySelectorAll("video")), screens = Array.from(root.querySelectorAll<HTMLElement>(".motion-screen"));
+    const play = (video: HTMLVideoElement, on: boolean) => {
+      const run = on && !pausedRef.current.has(video.dataset.id ?? "");
+      if (run && video.paused) void video.play().catch(() => undefined);
+      else if (!run && !video.paused) video.pause();
+    };
     /** Màn hình nào lọt quá nửa vào khung thì chạy, khuất thì nghỉ. */
     const playSeen = () => {
       const { left, right, top, bottom } = view.getBoundingClientRect(), on = bottom > 0 && top < window.innerHeight;
       videos.forEach((video, index) => {
         const box = screens[index].getBoundingClientRect(), middle = box.left + box.width / 2;
-        const run = on && middle > left && middle < right && box.bottom > 0 && box.top < window.innerHeight && !pausedRef.current.has(video.dataset.id ?? "");
-        if (run && video.paused) void video.play().catch(() => undefined);
-        else if (!run && !video.paused) video.pause();
+        play(video, on && middle > left && middle < right && box.bottom > 0 && box.top < window.innerHeight);
       });
     };
-    const seen = new IntersectionObserver(playSeen, { threshold: [0, 0.3, 0.6] });
-    screens.forEach((screen) => seen.observe(screen));
-    list.addEventListener("scroll", playSeen, { passive: true });
-    const quiet = () => {
-      seen.disconnect();
-      list.removeEventListener("scroll", playSeen);
-    };
-    if (calm) return quiet;
 
-    const aim = { x: 0, y: 0 }, sway = { x: 0, y: 0 }, head = root.querySelector<HTMLElement>(".motion-head")!;
-    let shown = "";
-    const scene = runScene(root, (dt) => {
-      // Máy tính tính theo cả khu; điện thoại tính theo hàng màn hình, vì tiêu đề trôi qua trước. 1 là lúc vừa dính lại.
-      const high = window.innerHeight, top = tall ? head.getBoundingClientRect().bottom + 30 : root.getBoundingClientRect().top;
-      const p = (high - top) / (high - (tall ? parseFloat(getComputedStyle(list).top) || BAR : BAR));
-      const lying = 1 - settle(seg(p, [0.3, 1.1])), ease = 1 - Math.exp(-dt * 6);
-      sway.x += (aim.x - sway.x) * ease;
-      sway.y += (aim.y - sway.y) * ease;
-      const moving = Math.abs(aim.x - sway.x) + Math.abs(aim.y - sway.y) > 0.002, state = `${p.toFixed(4)} ${sway.x.toFixed(3)} ${sway.y.toFixed(3)}`;
-      if (state === shown) return moving;
-      shown = state;
-      list.style.transform = `${tall ? "perspective(1500px) " : ""}translate3d(0, ${(lying * 15).toFixed(2)}vh, 0) rotateX(${(lying * 44 - sway.y * 3).toFixed(2)}deg) rotateY(${(sway.x * 5).toFixed(2)}deg) scale(${(1 + lying * 0.12).toFixed(4)})`;
-      screens.forEach((screen, index) => {
-        if (index === 0) return;
-        // Trên màn hình rộng, video thứ hai là cánh trái, thứ ba là cánh phải, bản lề ở mép giáp màn hình lớn.
-        const shut = 1 - settle(seg(p, tall ? [0.5, 1.15] : [0.62, 1.42])), side = tall || index === 2 ? 1 : -1;
-        screen.style.transform = `${tall ? "perspective(800px) " : ""}rotateY(${(side * shut * (tall ? 62 : 84)).toFixed(2)}deg)`;
-        screen.style.setProperty("--dark", (shut * 0.75).toFixed(3));
-      });
-      list.style.setProperty("--notes", seg(p, tall ? [0.85, 1.05] : [1.12, 1.4]).toFixed(3));
-      return true;
+    let stage: Cubes | null = null, gone = false, scene: Scene | null = null;
+    const seen = new IntersectionObserver(() => stage || playSeen(), { threshold: [0, 0.3, 0.6] });
+    screens.forEach((screen) => seen.observe(screen));
+    const slide = () => (!stage || "settled" in root.dataset) && playSeen();
+    list.addEventListener("scroll", slide, { passive: true });
+    if (!calm) stage = createCubes(canvas, motionClips.length, () => {
+      stage = null;
+      scene?.stop();
+      root.removeAttribute("data-live");
+      playSeen();
     });
-    const point = (event: PointerEvent) => {
-      aim.x = event.clientX / window.innerWidth - 0.5;
-      aim.y = event.clientY / window.innerHeight - 0.5;
-      scene.wake();
-    };
-    const mouse = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
-    if (mouse) window.addEventListener("pointermove", point, { passive: true });
+    root.toggleAttribute("data-live", Boolean(stage));
+
+    if (stage) {
+      const drawn = stage, head = root.querySelector<HTMLElement>(".motion-head")!, sharp = keepSharp(drawn.resize), aim = { x: 0, y: 0 }, sway = { x: 0, y: 0 };
+      let width = 0, height = 0, room = 1, spots: Spot[] = [], shown = "";
+      const fit = () => {
+        const frame = canvas.getBoundingClientRect(), slid = list.scrollLeft;
+        width = canvas.clientWidth;
+        height = canvas.clientHeight;
+        // Điện thoại: tiêu đề trôi qua trước rồi hàng màn hình mới dính lại; máy tính: dính cả khung.
+        room = Math.max(1, tall ? view.clientHeight - head.offsetTop - head.offsetHeight - height : root.offsetHeight - height);
+        spots = screens.map((screen) => {
+          const box = screen.getBoundingClientRect();
+          return { x: box.left + slid + box.width / 2 - frame.left - width / 2, y: height / 2 - (box.top + box.height / 2 - frame.top), width: box.width, height: box.height };
+        });
+        sharp.fit(width, height);
+        shown = "";
+      };
+
+      // Khung hình mới của video: trình duyệt nào báo được thì chỉ nạp khi có khung mới.
+      const fresh = videos.map(() => false), told = typeof videos[0]?.requestVideoFrameCallback === "function";
+      videos.forEach((video, index) => {
+        const next = () => {
+          if (gone) return;
+          fresh[index] = true;
+          video.requestVideoFrameCallback(next);
+        };
+        if (told) video.requestVideoFrameCallback(next);
+        const { from } = motionClips[index], jump = () => from && !video.currentTime && (video.currentTime = from);
+        if (video.readyState) jump();
+        else video.addEventListener("loadedmetadata", jump, { once: true });
+        // Ảnh chờ, để khối có hình ngay cả khi video chưa kịp tải.
+        void picture(video.poster).then((still) => {
+          if (gone || drawn.has(index)) return;
+          drawn.show(index, still);
+          shown = "";
+          scene?.wake();
+        }).catch(() => undefined);
+      });
+
+      const steps = runScene(root, (dt) => {
+        const top = tall ? head.getBoundingClientRect().bottom : root.getBoundingClientRect().top, p = (BAR - top) / room, settled = p >= SETTLED;
+        const on = p > -height / room && p < 1 + height / room;
+        root.toggleAttribute("data-settled", settled);
+        list.style.setProperty("--notes", seg(p, [SETTLED - 0.05, SETTLED + 0.05]).toFixed(3));
+        if (settled) {
+          playSeen();
+          return false;
+        }
+        if (list.scrollLeft) list.scrollLeft = 0;
+        videos.forEach((video, index) => {
+          play(video, on && (index === 0 || p > JOINED));
+          const news = told ? fresh[index] : !video.paused;
+          if (!news || video.readyState < 2) return;
+          fresh[index] = false;
+          drawn.show(index, video);
+          shown = "";
+        });
+        const ease = 1 - Math.exp(-dt * 6);
+        sway.x += (aim.x - sway.x) * ease;
+        sway.y += (aim.y - sway.y) * ease;
+        const state = `${p.toFixed(4)} ${sway.x.toFixed(3)} ${sway.y.toFixed(3)}`;
+        if (state !== shown && on) {
+          sharp.beat(dt);
+          const { cubes, tilt, floor } = fly(p, width, height, spots, tall, [sway.x, sway.y]);
+          drawn.draw(cubes, tilt, floor);
+          shown = state;
+        }
+        return on;
+      });
+      scene = steps;
+      const sized = new ResizeObserver(() => requestAnimationFrame(() => {
+        if (gone) return;
+        fit();
+        steps.wake();
+      }));
+      sized.observe(view);
+      sized.observe(list);
+      const point = (event: PointerEvent) => {
+        aim.x = clamp01(event.clientX / window.innerWidth) - 0.5;
+        aim.y = clamp01(event.clientY / window.innerHeight) - 0.5;
+        steps.wake();
+      };
+      const mouse = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+      if (mouse) window.addEventListener("pointermove", point, { passive: true });
+      return () => {
+        gone = true;
+        seen.disconnect();
+        list.removeEventListener("scroll", slide);
+        steps.stop();
+        sized.disconnect();
+        window.removeEventListener("pointermove", point);
+        stage?.dispose();
+        root.removeAttribute("data-settled");
+        list.removeAttribute("style");
+      };
+    }
     return () => {
-      quiet();
-      scene.stop();
-      window.removeEventListener("pointermove", point);
-      [list, ...screens].forEach((element) => element.removeAttribute("style"));
+      seen.disconnect();
+      list.removeEventListener("scroll", slide);
     };
   }, [near, calm, tall]);
 
@@ -150,41 +219,45 @@ export default function MotionFilms({ language }: { language: "vi" | "en" }) {
           </div>
         </header>
 
-        <ul className="motion-list">
-          {motionClips.map((clip) => {
-            const file = fileOf(clip, tall, language === "en"), still = paused.has(clip.id), sound = loud === clip.id;
-            return (
-              <li key={clip.id} className="motion-card" data-wide={clip.wide ? "" : undefined}>
-                <div className="motion-screen">
-                  <video
-                    key={file}
-                    data-id={clip.id}
-                    src={near ? `${file}.mp4` : undefined}
-                    poster={near ? `${file}.webp` : undefined}
-                    preload={near ? "auto" : "none"}
-                    aria-label={clip.label[pick]}
-                    muted={!sound}
-                    loop
-                    playsInline
-                    onClick={() => toggle(clip.id)}
-                  />
-                </div>
-                <div className="motion-note">
-                  <strong>{clip.label[pick]}</strong>
-                  <div className="motion-keys">
-                    <button type="button" onClick={() => toggle(clip.id)} aria-label={still ? t("Phát", "Play") : t("Tạm dừng", "Pause")}>
-                      {still ? <Play size={16} fill="currentColor" /> : <Pause size={16} fill="currentColor" />}
-                    </button>
-                    <button type="button" onClick={() => setLoud(sound ? null : clip.id)} aria-pressed={sound} aria-label={sound ? t("Tắt tiếng", "Mute") : t("Bật tiếng", "Sound on")}>
-                      {sound ? <Volume2 size={17} /> : <VolumeX size={17} />} <span>{sound ? t("Tắt tiếng", "Mute") : t("Bật tiếng", "Sound on")}</span>
-                    </button>
+        <div className="motion-stage">
+          <ul className="motion-list">
+            {motionClips.map((clip) => {
+              const file = fileOf(clip, tall, language === "en"), still = paused.has(clip.id), sound = loud === clip.id;
+              return (
+                <li key={clip.id} className="motion-card" data-wide={clip.wide ? "" : undefined}>
+                  <div className="motion-screen">
+                    <video
+                      key={file}
+                      data-id={clip.id}
+                      src={near ? `${file}.mp4` : undefined}
+                      poster={near ? `${file}.webp` : undefined}
+                      preload={near ? "auto" : "none"}
+                      aria-label={clip.label[pick]}
+                      muted={!sound}
+                      loop
+                      playsInline
+                      onClick={() => toggle(clip.id)}
+                    />
                   </div>
-                  <p>{clip.note[pick]}</p>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+                  <div className="motion-note">
+                    <strong>{clip.label[pick]}</strong>
+                    <div className="motion-keys">
+                      <button type="button" onClick={() => toggle(clip.id)} aria-label={still ? t("Phát", "Play") : t("Tạm dừng", "Pause")}>
+                        {still ? <Play size={16} fill="currentColor" /> : <Pause size={16} fill="currentColor" />}
+                      </button>
+                      <button type="button" onClick={() => setLoud(sound ? null : clip.id)} aria-pressed={sound} aria-label={sound ? t("Tắt tiếng", "Mute") : t("Bật tiếng", "Sound on")}>
+                        {sound ? <Volume2 size={17} /> : <VolumeX size={17} />} <span>{sound ? t("Tắt tiếng", "Mute") : t("Bật tiếng", "Sound on")}</span>
+                      </button>
+                    </div>
+                    <p>{clip.note[pick]}</p>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          {/* Bộ vẽ đóng rồi thì khung canvas ấy không vẽ lại được nữa, nên đổi khổ màn hình là thay canvas mới. */}
+          <canvas key={`${tall} ${calm}`} className="motion-canvas" aria-hidden="true" />
+        </div>
       </div>
     </section>
   );

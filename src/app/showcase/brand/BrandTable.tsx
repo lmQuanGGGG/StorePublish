@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import Image from "next/image";
 import { ArrowUpRight } from "lucide-react";
-import { sharpness } from "../../gl/kit";
+import { keepSharp } from "../../gl/kit";
 import { onScreen } from "../../gl/space";
 import { BAR, runScene } from "../../lower/scene";
 import type { BrandWork } from "../data";
@@ -144,12 +144,14 @@ function run(root: HTMLElement, press: NonNullable<ReturnType<typeof createPress
     return null;
   };
 
+  // Bóng nắng trên giấy tính nặng hơn hẳn các cảnh khác: vẽ quá chừng này điểm ảnh thì tới máy khoẻ cũng tụt nhịp.
+  const { fit, beat } = keepSharp(press.resize, 2.6e6);
   const scene = runScene(root, (dt) => {
     if (view.clientWidth !== width || view.clientHeight !== height) {
       width = view.clientWidth;
       height = view.clientHeight;
       upright = width < height * 0.95;
-      press.resize(width, height, sharpness(width, height, 2, 2.6e6));
+      fit(width, height);
     }
     const gone = ((BAR - root.getBoundingClientRect().top) / (height + BAR)) * 100;
     at = gone > 0 ? gone / PACE : gone;
@@ -167,6 +169,7 @@ function run(root: HTMLElement, press: NonNullable<ReturnType<typeof createPress
     time += dt;
     const up = pointed.current ?? under;
     for (const { name } of SHEETS) lift.set(name, (lift.get(name) ?? 0) + ((name === up ? 1 : 0) - (lift.get(name) ?? 0)) * quick);
+    beat(dt);
     press.draw(direct(at, upright, time, [sway.x + Math.sin(time * 0.42) * 0.12, sway.y + Math.sin(time * 0.31 + 1) * 0.1], (name) => lift.get(name) ?? 0));
     return true;
   });

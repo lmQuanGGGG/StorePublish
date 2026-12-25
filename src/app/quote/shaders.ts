@@ -8,7 +8,7 @@ const HEAD = `#version 300 es
 precision highp float;
 `;
 
-const STUDIO = `
+export const STUDIO = `
 float panel(vec2 p, vec2 size, float soft) {
   vec2 d = abs(p) - size;
   return (1. - smoothstep(-soft, soft, d.x)) * (1. - smoothstep(-soft, soft, d.y));
@@ -48,7 +48,7 @@ uniform vec4 uSpot[${MOST}], uTurn[${MOST}], uSize[${MOST}];
 vec3 turnBack(vec3 p, vec4 q) { vec3 t = 2. * cross(-q.xyz, p); return p + q.w * t + cross(-q.xyz, t); }
 float gap(vec3 p, int k) {
   vec3 d = abs(turnBack(p - uSpot[k].xyz, uTurn[k])) - uSize[k].xyz + .14;
-  return length(max(d, 0.)) + min(max(d.x, max(d.y, d.z)), 0.) - .14;
+  return length(max(d, 0.)) + min(max(d.x, max(d.y, d.z)), 0.) - .14 + uSpot[k].w * 3.; // .w: khối đang bay thì coi như ở xa, khỏi đổ bóng
 }
 `;
 
@@ -75,7 +75,7 @@ uniform mat4 uPlace;
 uniform vec3 uEye, uHalf, uTint, uFace;
 uniform vec4 uShow;
 uniform vec2 uShift;
-uniform float uRough, uMetal, uClear, uLook, uTime, uFade, uMirror, uLit, uTile, uOpen;
+uniform float uRough, uMetal, uClear, uLook, uTime, uFade, uMirror, uLit, uTile, uOpen, uAir;
 uniform int uSelf;
 uniform sampler2D uArt, uRelief, uStrip;
 out vec4 color;
@@ -147,7 +147,7 @@ void main() {
   }
 
   // Khối bên cạnh và mặt sàn che bớt sáng.
-  vec3 near = vec3(vWorld.y + n.y * .07, vWorld.y + n.y * .22, vWorld.y + n.y * .6);
+  vec3 near = vWorld.y + n.y * vec3(.07, .22, .6) + uAir * 3.;
   for (int k = 0; k < uCount; k++) {
     if (k == uSelf) continue;
     near = min(near, vec3(gap(vWorld + n * .07, k), gap(vWorld + n * .22, k), gap(vWorld + n * .6, k)));
@@ -166,7 +166,7 @@ void main() {
   // Hạt nhám li ti của nhựa.
   c *= 1. + (hash(floor(vAt.xy * 420.) + floor(vAt.z * 420.)) - .5) * .02 * (1. - clear);
   float a = uFade;
-  if (uMirror < 0.) a *= exp(-max(vWorld.y, 0.) * 4.2);
+  if (uMirror < 0.) a *= exp(-max(vWorld.y, 0.) * 4.2) * (1. - uAir);
   color = vec4(clamp(film(c), 0., 1.) * a, a);
 }`;
 

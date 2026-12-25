@@ -12,8 +12,7 @@ type Rise = {
   trigger?: Element;
 };
 
-// Hiệu ứng cuộn cho khu tính phí và chi phí; chỉ đổi cách hiện ra, không đụng nội dung hay cách tính.
-// - [data-calc]: kệ khối nhô lên từng ô, từng thẻ nghiêng vào chỗ, tờ báo giá chạy ra từ khe máy.
+// Hiệu ứng cuộn cho khu chi phí; chỉ đổi cách hiện ra, không đụng nội dung. Khu tính phí có cảnh riêng ở quote/CalcStage.tsx.
 // - [data-book]: thẻ chi phí và thẻ ghi chú mở ra như hai trang sách; [data-read] thì đoạn nào tới tầm mắt đoạn đó đậm lên.
 export default function LowerMotion() {
   useEffect(() => {
@@ -29,11 +28,6 @@ export default function LowerMotion() {
     const media = gsap.matchMedia();
 
     media.add("(prefers-reduced-motion: no-preference)", () => {
-      for (const [index, tile] of all("[data-calc='pick'] .tiles button").entries()) {
-        rise(tile, { from: { y: 70 + (index % 4) * 34, rotationX: -34, opacity: 0, transformOrigin: "50% 100%" }, span: ["top 104%", "top 80%"], trigger: tile.parentElement ?? tile });
-      }
-      for (const card of all("[data-calc='pick'] > .calc-card")) rise(card, { from: { y: 90, rotationX: -18, opacity: 0, transformOrigin: "50% 0%" }, span: ["top 100%", "top 74%"] });
-      for (const paper of all("[data-calc='sum'] .paper")) rise(paper, { from: { yPercent: -101 }, to: { yPercent: 0, ease: "none" }, span: ["top 100%", "top 72%"], trigger: paper.parentElement ?? paper });
       for (const line of all("[data-read] > p")) rise(line, { from: { opacity: 0.16 }, span: ["top 84%", "top 60%"] });
     });
 
